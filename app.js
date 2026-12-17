@@ -62,11 +62,12 @@
     var items = probs.map(function (p, i) {
       return '<div class="ws-item"><div class="ws-num">' + (i + 1) + '</div><div class="ws-body">' + p.html + '</div></div>';
     }).join('');
-    return '<div class="ws-head"><div class="ws-left"><div class="ws-grade">' + st.grade + '학년 ' + st.sem + '학기</div>' +
-      '<div class="ws-chapter">' + esc(st.chTitle) + '</div>' +
-      '<div class="ws-step">' + st.no + ') ' + esc(st.title) + '</div></div>' +
-      '<div class="ws-right"><div class="ws-code">문제지번호 <b>#' + code + '</b></div>' +
-      '<div class="ws-name"><span>이름: ________________</span><span>날짜: ______.__.__.</span></div></div></div>' +
+    return '<div class="ws-head">' +
+      '<div class="ws-line1"><span class="ws-grade">' + st.grade + '학년 ' + st.sem + '학기</span><span class="ws-sep">·</span><span class="ws-chapter">' + esc(st.chTitle) + '</span>' +
+      '<span class="ws-code">No. <b>#' + code + '</b></span></div>' +
+      '<div class="ws-line2"><span class="ws-step">' + st.no + ') ' + esc(st.title) + '</span></div>' +
+      '</div>' +
+      '<div class="ws-name"><span class="nf">이름</span><span class="fl"></span><span class="nf">날짜</span><span class="fl sm"></span></div>' +
       '<div class="ws-grid">' + items + '</div>';
   }
   function updatePrintSheet() {
@@ -126,30 +127,65 @@
       '<div class="head-right"><button class="modebtn" id="btnKidMode">🎒 아이 모드</button><button class="iconbtn" id="btnSettings" aria-label="설정">⚙️</button></div></header>';
   }
   function worksheetViewHTML(st, probs) {
-    var grp = CURRICULUM.filter(function (g) { return g.grade === st.grade && g.sem === st.sem; })[0];
-    var grades = [1, 2, 3, 4, 5, 6].map(function (g) { return '<button class="chip' + (g === st.grade ? ' on' : '') + '" data-grade="' + g + '">' + g + '학년</button>'; }).join('');
-    var sems = [1, 2].map(function (s) { return '<button class="' + (s === st.sem ? 'on' : '') + '" data-sem="' + s + '">' + s + '학기</button>'; }).join('');
-    var chs = grp.chapters.map(function (c) { return '<button class="chip soft' + (c.no === st.ch ? ' on' : '') + '" data-ch="' + c.no + '">' + esc(c.title) + '</button>'; }).join('');
-    var ch = grp.chapters.filter(function (c) { return c.no === st.ch; })[0];
-    var steps = ch.steps.map(function (s) {
-      var ci = CI_BY_IDX[s.idx];
-      return '<button class="chip soft' + (ci === S.ci ? ' on' : '') + '" data-ci="' + ci + '">' + (ci === S.ci ? '✓ ' : '') + s.no + ') ' + esc(s.title) + '</button>';
-    }).join('');
     var sheet = buildSheetHTML(probs, st, S.code);
     return '<div class="ph-body">' +
-      '<section class="card pick">' +
-      '<div><div class="lbl">학년</div><div class="chips g6">' + grades + '</div></div>' +
-      '<div><div class="lbl">학기</div><div class="seg2">' + sems + '</div></div>' +
-      '<div><div class="lbl">단원</div><div class="chips wrap">' + chs + '</div></div>' +
-      '<div><div class="lbl">세부 유형 <span style="font-weight:700;color:var(--ink3)">(' + ch.steps.length + '개)</span></div><div class="chips wrap">' + steps + '</div></div>' +
-      '<div class="stepdesc">' + esc(st.desc || '') + '</div>' +
+      '<section class="selbar">' +
+      '<div class="sb-top"><span class="sg"><b>' + st.grade + '학년 ' + st.sem + '학기</b> · ' + esc(st.chTitle) + '</span>' +
+      '<button class="chgbtn" id="btnPick">바꾸기 <span>▾</span></button></div>' +
+      '<div class="st"><em>' + st.no + ')</em>' + esc(st.title) + '</div>' +
       '</section>' +
       '<section class="card paper-card">' +
-      '<div class="pc-head"><span class="setno">#' + S.code + '</span><span class="meta">' + st.grade + '학년 ' + st.sem + '학기 · ' + esc(st.chTitle) + ' · ' + st.no + ') ' + esc(st.title) + '</span><button class="smallbtn" id="btnNewCode">🔄 다른 문제지</button></div>' +
+      '<div class="pc-head"><span class="setno">#' + S.code + '</span><span class="meta">10문제 · A4 한 장</span><button class="smallbtn" id="btnNewCode">🔄 다른 문제지</button></div>' +
       '<div class="paper-shell"><div class="sheet preview-sheet" id="sheetPreview">' + sheet + '</div></div>' +
       '<div class="actions"><button class="btn-primary" id="btnPrint">🖨️ 문제지만 출력하기</button><button class="btn-secondary" id="btnAnswer">✅ 폰에서 정답 확인</button></div>' +
-      '<div class="printnote">정답지는 인쇄되지 않고 폰 화면에서만 보여요 · 문제지번호 <b>#' + S.code + '</b>로 예전 문제지 정답도 찾을 수 있어요</div>' +
+      '<div class="printnote"><span>정답지·풀이는 인쇄되지 않아요</span><span>예전 문제지는 번호 <b>#' + S.code + '</b>로 찾을 수 있어요</span></div>' +
       '</section></div>';
+  }
+
+  // ---------- 단계 선택 시트 ----------
+  var pk = null;
+  function openPickerSheet() {
+    var st = stepByCi(S.ci);
+    pk = { grade: st.grade, sem: st.sem, ch: st.ch };
+    renderPickerSheet();
+  }
+  function pickerChapterList() {
+    var grp = CURRICULUM.filter(function (g) { return g.grade === pk.grade && g.sem === pk.sem; })[0];
+    if (!grp) return [];
+    return grp.chapters;
+  }
+  function renderPickerSheet() {
+    var st = stepByCi(S.ci);
+    var grades = [1, 2, 3, 4, 5, 6].map(function (g) { return '<button class="chip' + (g === pk.grade ? ' on' : '') + '" data-pg="' + g + '">' + g + '학년</button>'; }).join('');
+    var sems = [1, 2].map(function (s) { return '<button class="' + (s === pk.sem ? 'on' : '') + '" data-ps="' + s + '">' + s + '학기</button>'; }).join('');
+    var chs = pickerChapterList();
+    if (chs.length && !chs.some(function (c) { return c.no === pk.ch; })) pk.ch = chs[0].no;
+    var chHTML = chs.map(function (c) { return '<button class="chip soft' + (c.no === pk.ch ? ' on' : '') + '" data-pc="' + c.no + '">' + esc(c.title) + '</button>'; }).join('');
+    var ch = chs.filter(function (c) { return c.no === pk.ch; })[0] || chs[0];
+    var rows = (ch ? ch.steps : []).map(function (s) {
+      var ci = CI_BY_IDX[s.idx];
+      var on = ci === S.ci;
+      return '<button class="strow' + (on ? ' on' : '') + '" data-pci="' + ci + '"><span class="n">' + s.no + '</span><span class="tt">' + esc(s.title) + '</span><span class="ck">' + (on ? '✓ 지금 단계' : '›') + '</span></button>';
+    }).join('');
+    openModal(
+      '<div class="sm-grab"></div>' +
+      '<div class="sm-head"><h3>단계 바꾸기</h3><button class="sm-close" id="pkClose">✕</button></div>' +
+      '<div class="sm-body">' +
+      '<div class="sm-sec"><div class="lbl">학년</div><div class="chips g6">' + grades + '</div></div>' +
+      '<div class="sm-sec"><div class="lbl">학기</div><div class="seg2">' + sems + '</div></div>' +
+      '<div class="sm-sec"><div class="lbl">단원</div><div class="chips wrap">' + chHTML + '</div></div>' +
+      '<div class="sm-sec"><div class="lbl">세부 유형 <em>' + (ch ? ch.steps.length : 0) + '개 · 고르면 바로 바뀌어요</em></div><div class="steps-list">' + rows + '</div></div>' +
+      '</div>' +
+      '<div class="sm-foot"><span class="note">바꾸면 새 문제지 번호로 10문제가 만들어져요.</span><button class="btn" id="pkCancel">닫기</button></div>'
+    );
+    var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
+    var back = $('#modalRoot .modal-back'); if (back) back.classList.add('sheetback');
+    $('#pkClose').addEventListener('click', closeModal);
+    $('#pkCancel').addEventListener('click', closeModal);
+    $$('[data-pg]').forEach(function (b) { b.addEventListener('click', function () { pk.grade = +b.getAttribute('data-pg'); renderPickerSheet(); }); });
+    $$('[data-ps]').forEach(function (b) { b.addEventListener('click', function () { pk.sem = +b.getAttribute('data-ps'); renderPickerSheet(); }); });
+    $$('[data-pc]').forEach(function (b) { b.addEventListener('click', function () { pk.ch = +b.getAttribute('data-pc'); renderPickerSheet(); }); });
+    $$('[data-pci]').forEach(function (b) { b.addEventListener('click', function () { selectCi(+b.getAttribute('data-pci')); }); });
   }
   function answerViewHTML() {
     var st = stepByCi(S.ci), probs = getProbs(S.ci, S.code);
@@ -197,11 +233,7 @@
     save(); render(); return true;
   }
   function bindParent() {
-    var st = stepByCi(S.ci);
-    $$('[data-grade]').forEach(function (b) { b.addEventListener('click', function () { var g = +b.getAttribute('data-grade'); var ci = firstCi(g, st.sem); if (ci !== null) selectCi(ci); }); });
-    $$('[data-sem]').forEach(function (b) { b.addEventListener('click', function () { var s = +b.getAttribute('data-sem'); var ci = firstCi(st.grade, s); if (ci !== null) selectCi(ci); }); });
-    $$('[data-ch]').forEach(function (b) { b.addEventListener('click', function () { var c = +b.getAttribute('data-ch'); var ci = firstCi(st.grade, st.sem, c); if (ci !== null) selectCi(ci); }); });
-    $$('[data-ci]').forEach(function (b) { b.addEventListener('click', function () { selectCi(+b.getAttribute('data-ci')); }); });
+    var bPick = $('#btnPick'); if (bPick) bPick.addEventListener('click', openPickerSheet);
 
     var bNew = $('#btnNewCode'); if (bNew) bNew.addEventListener('click', function () { S.code = MD.makeCode(S.ci); ansErr = ''; save(); render(); showToast('새 문제지를 만들었어요'); });
     var bPrint = $('#btnPrint'); if (bPrint) bPrint.addEventListener('click', doPrint);
@@ -355,7 +387,9 @@
   }
 
   function kidProblemHTML(p, val) {
-    return p.html.replace(/<span class="blank[^>]*><\/span>/, '<span class="blank kblank' + (val ? '' : ' empty') + '" id="kBlank">' + esc(val || '') + '</span>');
+    return p.html.replace(/<span class="blank([^">]*)"([^>]*)><\/span>/, function (m, extra, attrs) {
+      return '<span class="blank kblank' + extra + (val ? '' : ' empty') + '" id="kBlank"' + attrs + '>' + esc(val || '') + '</span>';
+    });
   }
 
   function renderKidSolve() {

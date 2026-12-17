@@ -228,11 +228,30 @@
     var res = '<div class="vr res"><span class="vc op"></span><span class="blank vblank" style="min-width:calc(' + rl + ' * 1.28em)"></span></div>';
     return '<span class="vert">' + arow + brow + '<div class="vline"></div>' + res + '</span>';
   }
+  /* 세로 나눗셈: 글자 ')' 대신 SVG 한 붓으로 윗선 + 곡선을 이어 그린다.
+     자리(나누는 수·나뉘는 수·몫)는 모두 1.16em 칸으로 고정해 흔들리지 않게 정렬. */
+  var LD_CW = 1.02;    // 한 자리 칸 너비(em) — CSS .ldiv .vc 와 같아야 함
+  var LD_CURVE = 0.40; // 나눗셈 기호 곡선이 차지하는 너비(em) — CSS .ldiv .lvd 의 padding-left 와 같아야 함
+  var LD_OVER = 0.06;  // 윗선이 오른쪽으로 조금 더 나가는 길이(em)
+  var LD_H = 1.15;     // 아래 줄 높이(em)
+  var LD_SW = 0.1;     // 선 굵기(칸 단위, 폰트 크기에 따라 같이 커짐)
   function longDiv(dividend, divisor) {
-    var div = String(dividend), ds = String(divisor);
-    var cells = ''; for (var i = 0; i < div.length; i++) cells += (i ? '<span class="lsp"></span>' : '') + '<span class="vc">' + div[i] + '</span>';
-    return '<span class="ldiv"><span class="lq">' + BL + '</span>' +
-      '<span class="ld">' + ds + '</span><span class="lb">)</span><span class="lvd">' + cells + '</span></span>';
+    var dv = String(dividend), ds = String(divisor);
+    var nV = dv.length, nD = ds.length;
+    var W = LD_CURVE + nV * LD_CW + LD_OVER;
+    // 한 붓: 오른쪽 끝 → 왼쪽 윗선 → 아래로 휘는 곡선(교과서 나눗셈 기호)
+    var d = 'M' + (W - 0.02).toFixed(3) + ' 0.06 H0.05 C0.33 0.32 0.42 0.76 0.10 1.09';
+    var dds = '', cells = '';
+    for (var i = 0; i < nD; i++) dds += '<span class="vc">' + ds[i] + '</span>';
+    for (var j = 0; j < nV; j++) cells += '<span class="vc">' + dv[j] + '</span>';
+    var qw = LD_CW; // 몫 자리: 오른쪽(일의 자리)에 맞춰 두고, 두 자리 답이면 왼쪽으로 늘어남
+    return '<span class="ldiv">' +
+      '<span class="lq"><span class="blank" style="min-width:' + qw.toFixed(2) + 'em"></span></span>' +
+      '<span class="lbot"><span class="ld">' + dds + '</span>' +
+      '<span class="lbrk">' +
+      '<svg class="lbrsvg" style="width:' + W.toFixed(3) + 'em;height:' + LD_H.toFixed(2) + 'em" viewBox="0 0 ' + W.toFixed(3) + ' ' + LD_H.toFixed(2) + '" aria-hidden="true">' +
+      '<path d="' + d + '" fill="none" stroke="currentColor" stroke-width="' + LD_SW + '" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+      '<span class="lvd">' + cells + '</span></span></span></span>';
   }
   function clockSvg(h, m) {
     var cx = 60, cy = 60, r = 54;
@@ -1308,7 +1327,7 @@
       else if (i === 3) cells += '<td>' + dispFrac(frv) + '</td>';
       else cells += '<td>' + v + '</td>';
     }
-    var head = '<tr>' + cols.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr>';
+    var head = '<tr><th class="snt"></th>' + cols.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr>';
     var body = '<tr><td class="snt">' + sentence + '</td>' + cells + '</tr>';
     var html = '<table class="ratiotable">' + head + body + '</table>';
     var solTxt = sentence + ' → 비 ' + ratio + ', 기준량 ' + y + ', 비교량 ' + x + ', 비율 ' + fStr(frv) + ' = ' + decv;
@@ -1665,6 +1684,7 @@
   global.MathDaily = {
     GENS: GENS, genWorksheet: genWorksheet, checkAnswer: checkAnswer, extraKeys: extraKeys, placeholderFor: placeholderFor,
     makeCode: makeCode, wrongCode: codeFor, parseCode: parseCode, withAnswer: withAnswer, parseNum: parseNum, F: F,
-    makeRng: makeRng, hashStr: hashStr, stepCode: stepCode, decodeStepCode: decodeStepCode, gcd: gcd, lcm: lcm, divisors: divisors
+    makeRng: makeRng, hashStr: hashStr, stepCode: stepCode, decodeStepCode: decodeStepCode, gcd: gcd, lcm: lcm, divisors: divisors,
+    __ld: longDiv
   };
 })(typeof window !== 'undefined' ? window : globalThis);
