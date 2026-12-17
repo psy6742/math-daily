@@ -1,0 +1,15 @@
+{
+  "name": "일일 연산 챌린지",
+  "short_name": "일일 연산",
+  "description": "초등 1~6학년 10문제 연산 챌린지",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FAF6EC",
+  "theme_color": "#2B4067",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
