@@ -40,18 +40,28 @@
     if (rng() < 0.5) return intP(diagSplit(n, BL, b), a, n + ' = ' + a + ' + ' + b);
     return intP(diagSplit(n, a, BL), b, n + ' = ' + a + ' + ' + b);
   };
-  // 모든 방법으로 가르기 — 표의 한 칸
+  // 모든 방법으로 가르기·모으기 — 도식(위 1칸→아래 2칸 / 위 2칸→아래 1칸), 0 포함 랜덤
   G.splitAll = function (rng, p) {
-    var n = ri(rng, 4, 9);
-    var pairs = [];
-    for (var i = 1; i < n; i++) pairs.push([i, n - i]);
-    var hide = ri(rng, 0, pairs.length - 1);
-    var cells = pairs.map(function (pr, i) {
-      return '<span class="sacell">' + n + ' = ' + pr[0] + ' + ' + (i === hide ? BL : pr[1]) + '</span>';
-    });
-    var ans = pairs[hide][1];
-    return P('<span class="splitall">' + cells.join('') + '</span>', A_num(F(ans), String(ans)), n + ' = ' + pairs[hide][0] + ' + ' + ans);
+    var n = ri(rng, 1, 9);
+    var a = ri(rng, 0, n), b = n - a;
+    if (rng() < 0.5) {
+      // 가르기: 위 n → 아래 a, b 중 하나를 빈칸
+      if (rng() < 0.5) return intP(diagSplit(n, BL, b), a, n + ' = ' + a + ' + ' + b);
+      return intP(diagSplit(n, a, BL), b, n + ' = ' + a + ' + ' + b);
+    }
+    // 모으기: 위 a, b → 아래 n (위 두 칸 또는 아래 칸을 빈칸)
+    var t = ri(rng, 0, 2);
+    if (t === 0) return intP(diagCombine(BL, b, n), a, a + ' + ' + b + ' = ' + n);
+    if (t === 1) return intP(diagCombine(a, BL, n), b, a + ' + ' + b + ' = ' + n);
+    return intP(diagCombine(a, b, BL), n, a + ' + ' + b + ' = ' + n);
   };
+  // 1학년 세로셈: 점선 격자 결과 칸에 한 자리씩 입력 (십의 자리·일의 자리)
+  function g1FigP(a, b, op, res, sol) {
+    var ans = A_num(F(res), String(res));
+    ans.ui = { kind: 'boxes', join: 'concat', need: [1], max: [1, 1], start: 1 };
+    ans.parts = [res >= 10 ? String(Math.floor(res / 10)) : '', String(res % 10)];
+    return P(M.vArithG1(a, b, op), ans, sol);
+  }
   // 덧셈/뺄셈 (자리·받아올림·받아내림 지정)
   G.addsub = function (rng, p) {
     var op = p.op || '+';
@@ -65,6 +75,7 @@
       if (p.sumMax && a + b > p.sumMax) b = Math.max(1, p.sumMax - a);
       if (p.carry !== undefined && carriesOfAdd(a, b) !== p.carry) return null;
       var s = a + b;
+      if (p.form === 'v' && p.g1) return g1FigP(a, b, '+', s, a + ' + ' + b + ' = ' + s);
       var html = p.form === 'v' ? vertHTML(a, b, '+', String(s).length) : horiz(a, '+', b);
       return intP(html, s, a + ' + ' + b + ' = ' + s);
     }
@@ -72,6 +83,7 @@
     if (a <= b) return null;
     if (p.borrow !== undefined && borrowsOfSub(a, b) !== p.borrow) return null;
     var d = a - b;
+    if (p.form === 'v' && p.g1) return g1FigP(a, b, '-', d, a + ' − ' + b + ' = ' + d);
     var h2 = p.form === 'v' ? vertHTML(a, b, '−', String(d).length) : horiz(a, '−', b);
     return intP(h2, d, a + ' − ' + b + ' = ' + d);
   };
@@ -79,20 +91,25 @@
   G.three = function (rng, p) {
     var patt = p.patt || '++';
     var max = p.max || 9;
-    var a = p.aBig ? ri(rng, 11, 89) : ri(rng, 1, max);
-    var b = p.bBig ? ri(rng, 11, 49) : ri(rng, 1, max);
-    var c = p.cBig ? ri(rng, 11, 49) : ri(rng, 1, max);
-    var v = a, expr = String(a), op;
+    var a, b, c, v, expr;
+    if (p.tenPair) { // 두 수의 합이 10 (보수 활용): 세 경우를 고르게 랜덤으로
+      var t = ri(rng, 0, 2);
+      if (t === 0) { a = ri(rng, 1, 9); b = 10 - a; c = ri(rng, 1, 9); } // 첫째+둘째=10
+      else if (t === 1) { a = ri(rng, 1, 9); c = 10 - a; b = ri(rng, 1, 9); } // 첫째+셋째=10
+      else { b = ri(rng, 1, 9); c = 10 - b; a = ri(rng, 1, 9); } // 둘째+셋째=10
+      expr = a + ' + ' + b + ' + ' + c; v = a + b + c;
+      return intP(E(expr + ' = □'), v, expr + ' = ' + v);
+    }
+    a = p.aBig ? ri(rng, 11, 89) : ri(rng, 1, max);
+    b = p.bBig ? ri(rng, 11, 49) : ri(rng, 1, max);
+    c = p.cBig ? ri(rng, 11, 49) : ri(rng, 1, max);
+    v = a;
     for (var i = 0; i < 2; i++) {
-      op = patt[i];
-      var nb = i === 0 ? b : c;
+      var op = patt[i], nb = i === 0 ? b : c;
       if (op === '+') { if (v + nb > (p.sumMax || 999)) return null; v += nb; }
       else { if (v - nb < 0) return null; v -= nb; }
     }
     expr = a + ' ' + patt[0] + ' ' + b + ' ' + patt[1] + ' ' + c;
-    if (p.tenPair) { // 두 수의 합이 10 (보수 활용)
-      if (b + c !== 10) return null; expr = a + ' + ' + b + ' + ' + c; v = a + 10;
-    }
     return intP(E(expr + ' = □'), v, expr + ' = ' + v);
   };
   // 10이 되는 더하기 / 10에서 빼기
@@ -138,51 +155,120 @@
   // 곱셈구구에서 □ 안의 수
   G.guguBox = function (rng, p) {
     var dan = ri(rng, 2, 9), n = ri(rng, 2, 9), s = dan * n;
-    var t = ri(rng, 1, 3);
-    if (t === 1) return intP(E('□ × ' + n + ' = ' + s), dan, dan + ' × ' + n + ' = ' + s);
-    if (t === 2) return intP(E(dan + ' × □ = ' + s), n, dan + ' × ' + n + ' = ' + s);
-    return intP(E('□ × □ = ' + s), dan, dan + ' × ' + n + ' = ' + s, A_num(F(s), String(s)));
+    if (rng() < 0.5) return intP(E('□ × ' + n + ' = ' + s), dan, dan + ' × ' + n + ' = ' + s);
+    return intP(E(dan + ' × □ = ' + s), n, dan + ' × ' + n + ' = ' + s);
   };
-  // 여러 가지 방법으로 덧셈/뺄셈 (보수·자리끼리)
+  // 여러 가지 방법으로 덧셈·뺄셈하기 — 가지치기 도식 2종 (순차 ①→② / 십의 자리·일의 자리 따로 ①,②→③)
+  function mfigHTML(type, a, b, op) {
+    var opS = op === '+' ? '+' : '−';
+    var W = 320, H = 160;
+    function pct(x, y, w, h) { return 'left:' + (x / W * 100).toFixed(2) + '%;top:' + (y / H * 100).toFixed(2) + '%;width:' + (w / W * 100).toFixed(2) + '%;height:' + (h / H * 100).toFixed(2) + '%'; }
+    var pink = '#E45A9A', blue = '#4A9FD8', green = '#57B26A';
+    var lines, labels, box1, box2, box3;
+    if (type === 'seq') {
+      lines = '<path d="M48 30 H98 M162 30 H182 M73 30 V44 H172 V30" stroke="' + pink + '" />' +
+        '<path d="M184 30 H204 M194 30 V112 H122 V98 M104 98 H140" stroke="' + blue + '" />';
+      labels = '<text x="122.5" y="58.5" text-anchor="middle" font-size="12" fill="#777">①</text>' +
+        '<text x="122.5" y="125" text-anchor="middle" font-size="12" fill="#777">②</text>';
+      box1 = '<span class="mbox" style="' + pct(84, 63, 76, 26) + '"><span class="blank mblk"></span></span>';
+      box2 = '<span class="mbox" style="' + pct(84, 130, 76, 26) + '"><span class="blank mblk"></span></span>';
+    } else {
+      lines = '<path d="M52 30 H72 M162 30 H182 M62 30 V50 L172 30" stroke="' + pink + '" />' +
+        '<path d="M74 30 H94 M184 30 H204 M84 30 L194 50 V30" stroke="' + blue + '" />' +
+        '<path d="M83 92 V116 H237 V92 M60 100 H106 M214 100 H260" stroke="' + green + '" />';
+      labels = '<text x="83" y="60.5" text-anchor="middle" font-size="12" fill="#777">①</text>' +
+        '<text x="237" y="60.5" text-anchor="middle" font-size="12" fill="#777">②</text>' +
+        '<text x="160" y="127.5" text-anchor="middle" font-size="12" fill="#777">③</text>';
+      box1 = '<span class="mbox" style="' + pct(45, 63, 76, 26) + '"><span class="blank mblk"></span></span>';
+      box2 = '<span class="mbox" style="' + pct(199, 63, 76, 26) + '"><span class="blank mblk"></span></span>';
+      box3 = '<span class="mbox" style="' + pct(122, 130, 76, 26) + '"><span class="blank mblk"></span></span>';
+    }
+    var svg = '<svg class="mlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' +
+      '<g fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + lines + '</g>' +
+      '<text x="73" y="22" text-anchor="middle" font-size="20" font-weight="800" fill="#1d2433">' + a + '</text>' +
+      '<text x="128" y="22" text-anchor="middle" font-size="20" font-weight="800" fill="#1d2433">' + opS + '</text>' +
+      '<text x="183" y="22" text-anchor="middle" font-size="20" font-weight="800" fill="#1d2433">' + b + '</text>' +
+      labels + '</svg>';
+    return '<span class="mfig mfig-' + type + '">' + svg + box1 + box2 + (box3 || '') + '</span>';
+  }
   G.method = function (rng, p) {
     var op = p.op || '+';
-    if (op === '+') {
-      var a = ri(rng, 21, 79), b = ri(rng, 11, 49);
-      if (a + b > 99) return null;
-      var t = ri(rng, 1, 2);
-      if (t === 1) { // b를 10의 보수로 만들어 더하고 빼기
-        var up = 10 - (b % 10);
-        if (up === 10) return null;
-        return P(E(a + ' + ' + b + ' = ' + a + ' + ' + (b + up) + ' − □'), A_num(F(up), String(up)), a + ' + ' + b + ' = ' + (a + b));
-      }
-      return P(E(a + ' + ' + b + ' = ' + a + ' + ' + Math.floor(b / 10) * 10 + ' + □'), A_num(F(b % 10), String(b % 10)), a + ' + ' + b + ' = ' + (a + b));
+    var type = rng() < 0.5 ? 'seq' : 'branch';
+    if (type === 'seq') {
+      return retry(rng, function () {
+        var a = ri(rng, 11, 88), b = ri(rng, 12, 88);
+        var bo = b % 10; if (bo === 0) return null;
+        if (op === '+') { if (a + b > 99) return null; }
+        else { if (a <= b || a <= Math.floor(b / 10) * 10) return null; }
+        var bt = Math.floor(b / 10) * 10;
+        var v1 = op === '+' ? a + bt : a - bt;
+        var v2 = op === '+' ? v1 + bo : v1 - bo;
+        if (v1 < 0 || v2 < 0) return null;
+        var ans = A_series([F(v1), F(v2)], v1 + ', ' + v2, true, '');
+        ans.ui = { kind: 'boxes', max: [3, 3], need: [0, 1], join: 'comma' };
+        ans.parts = [String(v1), String(v2)];
+        return P(mfigHTML('seq', a, b, op), ans, a + ' ' + op + ' ' + b + ' (① ' + v1 + ', ② ' + v2 + ')');
+      });
     }
-    var x = ri(rng, 31, 99), y = ri(rng, 11, 29);
-    if (x - y < 0) return null;
-    var t2 = ri(rng, 1, 2);
-    if (t2 === 1) {
-      var add = 10 - (y % 10);
-      if (add === 10) return null;
-      return P(E(x + ' − ' + y + ' = ' + x + ' − ' + (y + add) + ' + □'), A_num(F(add), String(add)), x + ' − ' + y + ' = ' + (x - y));
-    }
-    return P(E(x + ' − ' + y + ' = ' + x + ' − ' + Math.floor(y / 10) * 10 + ' − □'), A_num(F(y % 10), String(y % 10)), x + ' − ' + y + ' = ' + (x - y));
+    return retry(rng, function () {
+      var a = ri(rng, 21, 88), b = ri(rng, 11, 78);
+      var aT = Math.floor(a / 10), aO = a % 10, bT = Math.floor(b / 10), bO = b % 10;
+      if (aO === 0 || bO === 0) return null;
+      var v1, v2, v3;
+      if (op === '+') { v1 = (aT + bT) * 10; v2 = aO + bO; v3 = v1 + v2; if (v3 > 99) return null; }
+      else { if (aO <= bO || aT <= bT) return null; v1 = (aT - bT) * 10; v2 = aO - bO; v3 = v1 + v2; }
+      if (v1 < 0 || v2 <= 0 || v3 <= 0) return null;
+      var ans = A_series([F(v1), F(v2), F(v3)], v1 + ', ' + v2 + ', ' + v3, true, '');
+      ans.ui = { kind: 'boxes', max: [3, 3, 3], need: [0, 1, 2], join: 'comma' };
+      ans.parts = [String(v1), String(v2), String(v3)];
+      return P(mfigHTML('branch', a, b, op), ans, a + ' ' + op + ' ' + b + ' (① ' + v1 + ', ② ' + v2 + ', ③ ' + v3 + ')');
+    });
   };
-  // 덧셈식↔뺄셈식 만들기
+  // 관계식 2줄(6칸) 채우기 공통 채점: 숫자 6개를 두 줄로 나누어 두 사실(순서 자유)과 맞는지 본다
+  function relRowsCheck(facts) {
+    return function (s) {
+      var parts = String(s).split(/[,\s]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length; });
+      if (parts.length !== 6) return false;
+      var nums = parts.map(function (x) { var f = M.parseNum(x); return f && f.d === 1 ? f.n : null; });
+      for (var i = 0; i < nums.length; i++) if (nums[i] === null) return false;
+      var r1 = nums.slice(0, 3).join(','), r2 = nums.slice(3, 6).join(',');
+      var f0 = facts[0].join(','), f1 = facts[1].join(',');
+      if (f0 === f1) return r1 === f0 && r2 === f1;
+      return (r1 === f0 && r2 === f1) || (r1 === f1 && r2 === f0);
+    };
+  }
+  // 덧셈식↔뺄셈식 만들기 — 두 식 모두(6칸) 채우기
   G.relEq = function (rng, p) {
-    var a = ri(rng, p.lo || 3, p.hi || 9), b = ri(rng, p.lo || 3, p.hi || 9);
-    var s = a + b;
-    if (p.mode === 'sub') { // 뺄셈식을 보고 덧셈식
-      return P('<span class="qline multi"><span class="qtext">' + s + ' − ' + b + ' = ' + a + '</span><span class="qtext">덧셈식으로 나타내면?</span></span>' + BL, A_num(F(s), String(s)), s + ' − ' + b + ' = ' + a + ' → ' + a + ' + ' + b + ' = ' + s);
-    }
-    return P('<span class="qline multi"><span class="qtext">' + a + ' + ' + b + ' = ' + s + '</span><span class="qtext">뺄셈식으로 나타내면?</span></span>' + BL, A_num(F(a), String(a)), a + ' + ' + b + ' = ' + s + ' → ' + s + ' − ' + b + ' = ' + a);
+    return retry(rng, function () {
+      var a = ri(rng, p.lo || 10, p.hi || 40), b = ri(rng, p.lo || 10, p.hi || 40);
+      var s = a + b; if (s > 99) return null;
+      var ui = { kind: 'boxes', max: [3, 3, 3, 3, 3, 3], need: [0, 1, 2, 3, 4, 5], join: 'comma' };
+      if (p.mode === 'sub') { // 뺄셈식을 보고 덧셈식 두 개
+        var facts = [[a, b, s], [b, a, s]];
+        var html = '<span class="qline multi rel2"><span class="relrow">' + E(s + ' − ' + b + ' = ' + a + '  →  □ + □ = □') + '</span><span class="relrow">' + E('→  □ + □ = □') + '</span></span>';
+        var ans = M.A_custom(relRowsCheck(facts), facts[0].join(', ') + ', ' + facts[1].join(', '), '');
+        ans.ui = ui; ans.parts = [String(a), String(b), String(s), String(b), String(a), String(s)];
+        return P(html, ans, s + ' − ' + b + ' = ' + a + ' → ' + a + ' + ' + b + ' = ' + s + ', ' + b + ' + ' + a + ' = ' + s);
+      }
+      var f2 = [[s, a, b], [s, b, a]];
+      var html2 = '<span class="qline multi rel2"><span class="relrow">' + E(a + ' + ' + b + ' = ' + s + '  →  □ − □ = □') + '</span><span class="relrow">' + E('→  □ − □ = □') + '</span></span>';
+      var ans2 = M.A_custom(relRowsCheck(f2), f2[0].join(', ') + ', ' + f2[1].join(', '), '');
+      ans2.ui = ui; ans2.parts = [String(s), String(a), String(b), String(s), String(b), String(a)];
+      return P(html2, ans2, a + ' + ' + b + ' = ' + s + ' → ' + s + ' − ' + a + ' = ' + b + ', ' + s + ' − ' + b + ' = ' + a);
+    });
   };
   // 식에서 □의 값
   G.boxVal = function (rng, p) {
     var big = p.big || false;
     var a, b, v, html, kind = ri(rng, 1, 4);
     if (p.mode === 'add') {
-      a = big ? ri(rng, 20, 80) : ri(rng, 2, 9); b = big ? ri(rng, 10, 40) : ri(rng, 2, 9);
-      if (p.carry === 1 && carriesOfAdd(a, b) !== 1) return null;
+      if (big) {
+        a = ri(rng, 20, 80); b = ri(rng, 10, 40);
+        if (p.carry === 1 && carriesOfAdd(a, b) !== 1) return null;
+      } else {
+        // 1학년 1학기 3단원(9까지의 수): 합·피감수가 9 이하, 받아올림 없음
+        b = ri(rng, 1, 8); a = ri(rng, 1, 9 - b);
+      }
       if (kind === 1) return intP(E('□ − ' + b + ' = ' + a), a + b, (a + b) + ' − ' + b + ' = ' + a);
       if (kind === 2) return intP(E(a + ' + □ = ' + (a + b)), b, a + ' + ' + b + ' = ' + (a + b));
       if (kind === 3) return intP(E('□ + ' + b + ' = ' + (a + b)), a, a + ' + ' + b + ' = ' + (a + b));
@@ -217,6 +303,54 @@
       return P(E(kg + ' kg ' + gg + ' g = □ g'), A_num(F(kg * 1000 + gg), String(kg * 1000 + gg)), kg + ' kg ' + gg + ' g = ' + (kg * 1000 + gg) + ' g'); }
     if (k === 'kmcm') { var kmv = ri(rng, 2, 9), mv = ri(rng, 1, 9) * 100;
       return P(E(kmv + ' km ' + mv + ' m = □ cm'), A_num(F(kmv * 100000 + mv * 100), String(kmv * 100000 + mv * 100)), kmv + ' km ' + mv + ' m = ' + (kmv * 100000 + mv * 100) + ' cm'); }
+    // 2-2 3단원 길이 단위 환산: cm ↔ m·cm
+    if (k === 'mcmMix') {
+      if (rng() < 0.5) {
+        var cmv = ri(rng, 101, 999);
+        var mm1 = Math.floor(cmv / 100), cc1 = cmv % 100;
+        var aa = A_series([F(mm1), F(cc1)], mm1 + ' m ' + cc1 + ' cm', true, '');
+        aa.ui = { kind: 'boxes', max: [1, 3], need: [0, 1], join: 'comma' };
+        aa.parts = [String(mm1), String(cc1)];
+        return P(E(cmv + 'cm = □m □cm'), aa, cmv + 'cm = ' + mm1 + 'm ' + cc1 + 'cm');
+      }
+      var mmv = ri(rng, 1, 9), ccv = ri(rng, 1, 99);
+      var tot = mmv * 100 + ccv;
+      return intP(E(mmv + 'm ' + ccv + 'cm = □cm'), tot, mmv + 'm ' + ccv + 'cm = ' + tot + 'cm');
+    }
+    // 2-2 4단원 시간의 단위 환산: 개월 ↔ 년·개월, 분 ↔ 시간, 시간 ↔ 일
+    if (k === 'timeConv2') {
+      var tv = ri(rng, 1, 7);
+      if (tv === 1) {
+        var mo = ri(rng, 13, 35); if (mo % 12 === 0) return null;
+        var yy = Math.floor(mo / 12), mm4 = mo % 12;
+        var s1 = A_series([F(yy), F(mm4)], yy + '년 ' + mm4 + '개월', true, '');
+        s1.ui = { kind: 'boxes', max: [1, 2], need: [0, 1], join: 'comma' };
+        s1.parts = [String(yy), String(mm4)];
+        return P(E(mo + '개월 = □년 □개월'), s1, mo + '개월 = ' + yy + '년 ' + mm4 + '개월');
+      }
+      if (tv === 2) {
+        var y2 = ri(rng, 1, 4), m5 = ri(rng, 1, 11);
+        return intP(E(y2 + '년 ' + m5 + '개월 = □개월'), y2 * 12 + m5, y2 + '년 ' + m5 + '개월 = ' + (y2 * 12 + m5) + '개월');
+      }
+      if (tv === 3) {
+        var y3 = ri(rng, 2, 5);
+        return intP(E(y3 + '년 = □개월'), y3 * 12, y3 + '년 = ' + (y3 * 12) + '개월');
+      }
+      if (tv === 4) {
+        var hr1 = ri(rng, 1, 5);
+        return intP(E((hr1 * 60) + '분 = □시간'), hr1, (hr1 * 60) + '분 = ' + hr1 + '시간');
+      }
+      if (tv === 5) {
+        var hr2 = ri(rng, 1, 4);
+        return intP(E(hr2 + '시간 = □분'), hr2 * 60, hr2 + '시간 = ' + (hr2 * 60) + '분');
+      }
+      if (tv === 6) {
+        if (rng() < 0.5) { var d1 = ri(rng, 1, 5); return intP(E((d1 * 24) + '시간 = □일'), d1, (d1 * 24) + '시간 = ' + d1 + '일'); }
+        var d2 = ri(rng, 1, 5); return intP(E(d2 + '일 = □시간'), d2 * 24, d2 + '일 = ' + (d2 * 24) + '시간');
+      }
+      var moB = ri(rng, 2, 6) * 12;
+      return intP(E(moB + '개월 = □년'), moB / 12, moB + '개월 = ' + (moB / 12) + '년');
+    }
     throw new Error('unitConv kind ' + k);
   };
   // 단위가 있는 합·차 (길이/들이/무게/시간)
@@ -266,10 +400,15 @@
     else if (gran === '1') m = ri(rng, 0, 59);
     if (p.mode === 'draw') { // 시각 보고 시계 그리기 → 아이 모드 인터랙티브
       var hs = h + '시' + (m ? ' ' + m + '분' : '');
-      var html = '<span class="clockwrap"><span class="clockholder" data-h="' + h + '" data-m="' + m + '">' + clockEmpty() + '</span><span class="clabel">' + esc(h + '시') + (m ? '<small>' + esc(m + '분') + '</small>' : '') + '</span></span>';
+      var html = '<span class="clockwrap"><span class="clockholder" data-h="' + h + '" data-m="' + m + '">' + clockEmpty() + '</span><span class="clabel">' + esc(h + '시') + (m ? ' <span class="cmin">' + esc(m + '분') + '</span>' : '') + '</span></span>';
       return P(html, A_clock(h, m), hs + ' → 시계에 그리기', 'clock');
     }
-    return P('<span class="clockwrap">' + clockSvg(h, m) + '<span class="clabel">' + BL + '</span></span>', A_time(h, m), h + '시 ' + (m ? m + '분' : '정각'));
+    // 시계 보고 □시 □분 쓰기 — 숫자만 적을 수 있는 입력 칸 2개
+    var anst = A_time(h, m);
+    anst.ui = { kind: 'boxes', max: [2, 2], need: [0, 1], join: 'comma' };
+    anst.parts = [String(h), String(m)];
+    var hrHtml = '<span class="clockwrap read">' + clockSvg(h, m) + '<span class="clabel"><span class="blank qblank cbox"></span>시 <span class="blank qblank cbox"></span>분</span></span>';
+    return P(hrHtml, anst, h + '시 ' + (m ? m + '분' : '정각'));
   };
 
   // 10×10칸 표 (보충학습) — 한 세트 = 100칸
@@ -353,10 +492,16 @@
     }
     if (q === 0) return null;
     var html;
-    if (p.form === 'v') html = M.longDiv(a, b, String(q).length) + (p.wl ? M.workLines(p.wl) : '');
+    if (p.form === 'v') html = M.longDiv(a, b) + (p.wl ? M.workLines(p.wl) : '');
     else html = E(a + ' ÷ ' + b + ' = □');
-    if (r === 0) return intP(html, q, a + ' ÷ ' + b + ' = ' + q);
-    return P(html, A_rem(F(q), F(r), q + ' ⋯ ' + r), a + ' ÷ ' + b + ' = ' + q + ' ⋯ ' + r);
+    if (r === 0) {
+      var pr = intP(html, q, a + ' ÷ ' + b + ' = ' + q);
+      if (p.form === 'v') pr.ans.ui = { kind: 'vdiv', rem: false };
+      return pr;
+    }
+    var prm = P(html, A_rem(F(q), F(r), q + ' ⋯ ' + r), a + ' ÷ ' + b + ' = ' + q + ' ⋯ ' + r);
+    if (p.form === 'v') prm.ans.ui = { kind: 'vdiv', rem: true };
+    return prm;
   };
   // 나눗셈의 검산
   G.divcheck = function (rng, p) {
@@ -365,11 +510,26 @@
     if (t === 1) return intP(E(b + ' × ' + q + ' + □ = ' + a), r, b + ' × ' + q + ' + ' + r + ' = ' + a);
     return intP(E('□ × ' + q + ' + ' + r + ' = ' + a), b, b + ' × ' + q + ' + ' + r + ' = ' + a);
   };
-  // 곱셈과 나눗셈의 관계
+  // 곱셈과 나눗셈의 관계 — 곱셈식/나눗셈식에서 관계식 두 줄(6칸) 모두 채우기
   G.muldivrel = function (rng, p) {
-    var a = ri(rng, 2, 9), b = ri(rng, 2, 9), s = a * b;
-    if (p.dir === 'div') return intP(E(a + ' × ' + b + ' = ' + s + '  →  ' + s + ' ÷ ' + b + ' = □'), a, s + ' ÷ ' + b + ' = ' + a);
-    return intP(E(s + ' ÷ ' + a + ' = ' + b + '  →  ' + a + ' × □ = ' + s), b, a + ' × ' + b + ' = ' + s);
+    return retry(rng, function () {
+      var a = ri(rng, 2, 9), b = ri(rng, 2, 9);
+      if (a === b) return null;
+      var s = a * b;
+      var ui = { kind: 'boxes', max: [3, 3, 3, 3, 3, 3], need: [0, 1, 2, 3, 4, 5], join: 'comma' };
+      if (p.dir === 'div') {
+        var facts = [[s, a, b], [s, b, a]];
+        var html = '<span class="qline multi rel2"><span class="relrow">' + E(a + ' × ' + b + ' = ' + s + '  →  □ ÷ □ = □') + '</span><span class="relrow">' + E('→  □ ÷ □ = □') + '</span></span>';
+        var ans = M.A_custom(relRowsCheck(facts), facts[0].join(', ') + ', ' + facts[1].join(', '), '');
+        ans.ui = ui; ans.parts = [String(s), String(a), String(b), String(s), String(b), String(a)];
+        return P(html, ans, a + ' × ' + b + ' = ' + s + ' → ' + s + ' ÷ ' + a + ' = ' + b + ', ' + s + ' ÷ ' + b + ' = ' + a);
+      }
+      var f2 = [[a, b, s], [b, a, s]];
+      var html2 = '<span class="qline multi rel2"><span class="relrow">' + E(s + ' ÷ ' + a + ' = ' + b + '  →  □ × □ = □') + '</span><span class="relrow">' + E('→  □ × □ = □') + '</span></span>';
+      var ans2 = M.A_custom(relRowsCheck(f2), f2[0].join(', ') + ', ' + f2[1].join(', '), '');
+      ans2.ui = ui; ans2.parts = [String(a), String(b), String(s), String(b), String(a), String(s)];
+      return P(html2, ans2, s + ' ÷ ' + a + ' = ' + b + ' → ' + a + ' × ' + b + ' = ' + s + ', ' + b + ' × ' + a + ' = ' + s);
+    });
   };
   // 나눗셈을 곱셈으로 나타내기 (식 자체를 답으로)
   G.divtomul = function (rng, p) {
@@ -386,7 +546,7 @@
       if (m[2]) return +m[2] === b;
       return (+m[3] / +m[4]) === 1 / b;
     };
-    return P(E(a + ' ÷ ' + b + ' = □'), A_custom(check, a + ' × 1/' + b, '예: ' + a + ' × 1/' + b), a + ' ÷ ' + b + ' = ' + a + ' × 1/' + b, 'expr');
+    return P(E(a + ' ÷ ' + b + ' = □'), A_custom(check, ansStr, ''), a + ' ÷ ' + b + ' = ' + ansStr, 'expr');
   };
 
   global.GENS3 = G;

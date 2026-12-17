@@ -122,18 +122,33 @@
     var html = '<span class="qline"><span class="qtext">' + n + '/' + d + '와 크기가 같은 분수를 ' + target + '배 해서 만들면</span>' + BL + '</span>';
     return P(E(n + '/' + d + ' = □/' + (d * target)), A_num(base, frac(base)), n + '/' + d + ' = ' + (n * target) + '/' + (d * target));
   };
-  // 통분 (두 분모의 최소공배수를 공통분모로)
+  // 통분 (두 분모의 최소공배수를 공통분모로) — 분수선 그어진 입력 칸 2개
   G.lcmfrac = function (rng, p) {
     var d1 = ri(rng, 2, 9), d2 = ri(rng, 2, 9);
     if (d1 === d2) return null;
     var n1 = ri(rng, 1, d1 - 1), n2 = ri(rng, 1, d2 - 1);
     var L = lcm(d1, d2);
     if (L > 60) return null;
-    var a = F(n1, d1), b = F(n2, d2);
     var a2 = F(n1 * (L / d1), L), b2 = F(n2 * (L / d2), L);
-    var ansHtml = a2.n + '/' + L + ', ' + b2.n + '/' + L;
-    var html = '<span class="qline multi"><span class="qtext">' + n1 + '/' + d1 + ', ' + n2 + '/' + d2 + '</span><span class="hintline" style="font-size:.72em">공통분모 ' + L + '로 통분</span></span>' + BL;
-    return P(E(n1 + '/' + d1 + ' , ' + n2 + '/' + d2 + ' = □'), A_series([a2, b2], ansHtml, true, '예: ' + ansHtml), n1 + '/' + d1 + ' = ' + a2.n + '/' + L + ', ' + n2 + '/' + d2 + ' = ' + b2.n + '/' + L);
+    var wantA = n1 * (L / d1), wantB = n2 * (L / d2);
+    var slot = M.fracSlot();
+    function rawFr(nn, dd) { return '<span class="fr"><span class="fn">' + nn + '</span><span class="fd">' + dd + '</span></span>'; }
+    var html = '<span class="qline tth"><span class="eq">' + rawFr(n1, d1) + ' = ' + slot + ' ,&nbsp; ' + rawFr(n2, d2) + ' = ' + slot + '</span></span>';
+    var checkL = function (str) {
+      var ps = String(str).split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x.length; });
+      if (ps.length !== 2) return false;
+      var want = [wantA, wantB];
+      for (var i = 0; i < 2; i++) {
+        var m = ps[i].match(/^(\d+)\s*\/\s*(\d+)$/);
+        if (!m) return false;
+        if (+m[2] !== L || +m[1] !== want[i]) return false;
+      }
+      return true;
+    };
+    var ans = M.A_custom(checkL, wantA + '/' + L + ', ' + wantB + '/' + L, '');
+    ans.ui = { kind: 'fracs', n: 2 };
+    ans.parts = ['<span class="fr"><span class="fn">' + wantA + '</span><span class="fd">' + L + '</span></span>', '<span class="fr"><span class="fn">' + wantB + '</span><span class="fd">' + L + '</span></span>'];
+    return P(html, ans, n1 + '/' + d1 + ' = ' + wantA + '/' + L + ', ' + n2 + '/' + d2 + ' = ' + wantB + '/' + L);
   };
   // 분수의 크기 비교 (부등호)
   G.fcompare = function (rng, p) {
@@ -346,20 +361,21 @@
     var aStr = (mode === 'm3' || mode === 'm4' || mode === 'm6') ? a.toFixed(2) : String(a);
     var qStr = String(q);
     var isNat = mode === 'nat';
-    var html = isNat || p.form === 'h' ? E((isNat ? String(a) : aStr) + ' ÷ ' + b + ' = □') : M.longDiv((isNat ? String(a) : aStr), b, Math.max(1, qStr.replace('.', '').replace(/^0+/, '').length)) + (p.wl ? M.workLines(p.wl) : '');
-    if (!isNat && p.form === 'v') html = M.longDiv(aStr, b, Math.max(1, qStr.replace('.', '').replace(/^0+/, '').length));
-    return P(html, A_num(M.parseNum(qStr), qStr), (isNat ? a : aStr) + ' ÷ ' + b + ' = ' + qStr);
+    var html = p.form === 'v' ? M.longDiv((isNat ? String(a) : aStr), b) : E((isNat ? String(a) : aStr) + ' ÷ ' + b + ' = □');
+    var ans = A_num(M.parseNum(qStr), qStr);
+    if (p.form === 'v') ans.ui = { kind: 'vdiv', rem: false };
+    return P(html, ans, (isNat ? a : aStr) + ' ÷ ' + b + ' = ' + qStr);
   };
   // 자연수 ÷ 자연수 (몫을 반올림하여 첫째/둘째 자리까지) — 표 두 칸
   G.decdivround = function (rng, p) {
     var a = ri(rng, 10, 99), b = ri(rng, 3, 9);
     if (a % b === 0) return null;
     var q1 = (a / b).toFixed(1), q2 = (a / b).toFixed(2);
-    var html = tableHTML(['문제', '소수 첫째 자리까지', '소수 둘째 자리까지'], [[a + ' ÷ ' + b, '?', '?']], 'roundtab') +
+    var html = tableHTML(['문제', '소수 첫째 자리까지', '소수 둘째 자리까지'], [[a + ' ÷ ' + b, '', '']], 'roundtab') +
       '<span class="qline"><span class="qtext">반올림한 몫을 차례로</span></span>' + BL;
     var ansHtml = q1 + ', ' + q2;
     var series = [M.parseNum(q1), M.parseNum(q2)];
-    return P(html, A_series(series, ansHtml, true, '예: ' + q1 + ', ' + q2), a + ' ÷ ' + b + ' = ' + (a / b).toFixed(4) + ' → ' + q1 + ', ' + q2);
+    return P(html, A_series(series, ansHtml, true, ''), a + ' ÷ ' + b + ' = ' + (a / b).toFixed(4) + ' → ' + q1 + ', ' + q2);
   };
   // 소수의 나눗셈에서 나머지 구하기
   G.decdivrem = function (rng, p) {
@@ -368,8 +384,10 @@
     var r = ri(rng, 1, 9) / 10;
     var a = Number((b * q + r).toFixed(1));
     var qs = String(q), rs = r.toFixed(1);
-    var html = p.form === 'v' ? M.longDiv(String(a), String(b), 1) : E(a + ' ÷ ' + b + ' = □');
-    return P(html, A_rem(F(q), M.parseNum(rs), q + ' ⋯ ' + rs), a + ' ÷ ' + b + ' = ' + q + ' ⋯ ' + rs);
+    var html = p.form === 'v' ? M.longDiv(String(a), String(b)) : E(a + ' ÷ ' + b + ' = □');
+    var ansr = A_rem(F(q), M.parseNum(rs), q + ' ⋯ ' + rs);
+    if (p.form === 'v') ansr.ui = { kind: 'vdiv', rem: true };
+    return P(html, ansr, a + ' ÷ ' + b + ' = ' + q + ' ⋯ ' + rs);
   };
   // 소수 ÷ 소수
   G.decdivdec = function (rng, p) {
@@ -384,8 +402,10 @@
     var aStr = String(a), bStr = String(b);
     var pa = decPlace(aStr), pb = decPlace(bStr);
     if (pa > pb) aStr = a.toFixed(pb < 1 ? pa : Math.max(pa, pb));
-    var html = p.form === 'v' ? M.longDiv(aStr, bStr, String(q).length) : E(aStr + ' ÷ ' + bStr + ' = □');
-    return P(html, A_num(F(q), String(q)), aStr + ' ÷ ' + bStr + ' = ' + q);
+    var html = p.form === 'v' ? M.longDiv(aStr, bStr) : E(aStr + ' ÷ ' + bStr + ' = □');
+    var ansq = A_num(F(q), String(q));
+    if (p.form === 'v') ansq.ui = { kind: 'vdiv', rem: false };
+    return P(html, ansq, aStr + ' ÷ ' + bStr + ' = ' + q);
   };
   // 몫을 반올림하여 소수 둘째 자리까지
   G.decquotround = function (rng, p) {
@@ -461,14 +481,14 @@
     var ds = M.divisors(n);
     var ansHtml = ds.join(', ');
     return P('<span class="qline"><span class="qtext">' + n + '의 약수를 작은 수부터 모두 쓰세요</span></span>' + BL,
-      A_series(ds.map(function (x) { return F(x); }), ansHtml, true, '예: ' + ansHtml), n + '의 약수: ' + ansHtml);
+      A_series(ds.map(function (x) { return F(x); }), ansHtml, true, ''), n + '의 약수: ' + ansHtml);
   };
   G.multiples = function (rng, p) {
     var n = ri(rng, 3, 19);
     var arr = [n, n * 2, n * 3];
     var ansHtml = arr.join(', ');
     return P('<span class="qline"><span class="qtext">' + n + '의 배수를 가장 작은 수부터 3개 쓰세요</span></span>' + BL,
-      A_series(arr.map(function (x) { return F(x); }), ansHtml, true, '예: ' + ansHtml), n + '의 배수: ' + ansHtml);
+      A_series(arr.map(function (x) { return F(x); }), ansHtml, true, ''), n + '의 배수: ' + ansHtml);
   };
   G.commonDiv = function (rng, p) {
     var r = retry(rng, function () {
@@ -480,7 +500,7 @@
     });
     var ansHtml = r[2].join(', ');
     return P('<span class="qline"><span class="qtext">' + r[0] + ', ' + r[1] + '의 공약수를 작은 수부터 모두 쓰세요</span></span>' + BL,
-      A_series(r[2].map(function (x) { return F(x); }), ansHtml, true, '예: ' + ansHtml), r[0] + ', ' + r[1] + '의 공약수: ' + ansHtml);
+      A_series(r[2].map(function (x) { return F(x); }), ansHtml, true, ''), r[0] + ', ' + r[1] + '의 공약수: ' + ansHtml);
   };
   G.commonMul = function (rng, p) {
     var a = ri(rng, 3, 12), b = ri(rng, 3, 12);
@@ -488,7 +508,7 @@
     var L = lcm(a, b), arr = [L, L * 2, L * 3];
     var ansHtml = arr.join(', ');
     return P('<span class="qline"><span class="qtext">' + a + ', ' + b + '의 공배수를 가장 작은 수부터 3개 쓰세요</span></span>' + BL,
-      A_series(arr.map(function (x) { return F(x); }), ansHtml, true, '예: ' + ansHtml), a + ', ' + b + '의 공배수: ' + ansHtml);
+      A_series(arr.map(function (x) { return F(x); }), ansHtml, true, ''), a + ', ' + b + '의 공배수: ' + ansHtml);
   };
   G.ladder = function (rng, p) {
     var r = retry(rng, function () {
@@ -542,10 +562,10 @@
     var A = base * mul, B = comp * mul;
     var f = F(comp, base), dec = M.fToDec(f);
     if (!dec) return null;
-    var html = tableHTML(['비교하는 양', '기준량', '비율(분수)', '비율(소수)'], [[String(B), String(A), '?', '?']], 'ratiotab') +
+    var html = tableHTML(['비교하는 양', '기준량', '비율(분수)', '비율(소수)'], [[String(B), String(A), '', '']], 'ratiotab') +
       '<span class="qline"><span class="qtext">비율을 분수와 소수로</span></span>' + BL;
     var series = [f, M.parseNum(dec)];
-    return P(html, A_series(series, frac(f) + ', ' + dec, true, '예: ' + frac(f) + ', ' + dec), B + ' 대 ' + A + ' → ' + frac(f) + ', ' + dec);
+    return P(html, A_series(series, frac(f) + ', ' + dec, true, ''), B + ' 대 ' + A + ' → ' + frac(f) + ', ' + dec);
   };
   G.percent = function (rng, p) {
     if (p.from === 'frac') {
@@ -560,9 +580,9 @@
   G.percentTable = function (rng, p) { // 백분율 → 분수, 소수
     var pct = pick(rng, [5, 12, 25, 40, 75, 90, 150, 264, 8, 64, 35, 120]);
     var f = F(pct, 100), dec = M.fToDec(f) || String(pct / 100);
-    var html = tableHTML(['백분율', '분수', '소수'], [[pct + '%', '?', '?']], 'ratiotab') +
+    var html = tableHTML(['백분율', '분수', '소수'], [[pct + '%', '', '']], 'ratiotab') +
       '<span class="qline"><span class="qtext">분수(기약분수)와 소수로</span></span>' + BL;
-    return P(html, A_series([f, M.parseNum(String(dec))], frac(f) + ', ' + dec, true, '예: ' + frac(f) + ', ' + dec), pct + '% → ' + frac(f) + ', ' + dec);
+    return P(html, A_series([f, M.parseNum(String(dec))], frac(f) + ', ' + dec, true, ''), pct + '% → ' + frac(f) + ', ' + dec);
   };
   G.proportion = function (rng, p) { // 비례식에서 □
     var a = ri(rng, 2, 9), b = ri(rng, 2, 9), k = ri(rng, 2, 6);
@@ -578,8 +598,9 @@
       var k = ri(rng, 3, 15);
       return [k * (a + b), a, b, k * a, k * b];
     });
-    var html = '<span class="qline multi"><span class="qtext">' + r[0] + '을 ' + r[1] + ' : ' + r[2] + '로 비례배분</span><span class="hintline" style="font-size:.72em">비의 순서대로 두 수를 쓰세요</span></span>' + BL;
-    return P(html, A_series([F(r[3]), F(r[4])], r[3] + ', ' + r[4], true, '예: ' + r[3] + ', ' + r[4]), r[0] + ' × ' + r[1] + '/' + (r[1] + r[2]) + ' = ' + r[3] + ', ' + r[0] + ' × ' + r[2] + '/' + (r[1] + r[2]) + ' = ' + r[4]);
+    var eul = (function (n) { var d = Math.abs(n) % 10; if (d === 0) return '을'; return [undefined, '을', '를', '을', '를', '를', '을', '을', '을', '를'][d]; })(r[0]);
+    var html = '<span class="qline multi"><span class="qtext">' + r[0] + eul + ' ' + r[1] + ' : ' + r[2] + '로 비례배분</span><span class="hintline" style="font-size:.72em">비의 순서대로 두 수를 쓰세요</span></span>' + BL;
+    return P(html, A_series([F(r[3]), F(r[4])], r[3] + ', ' + r[4], true, ''), r[0] + ' × ' + r[1] + '/' + (r[1] + r[2]) + ' = ' + r[3] + ', ' + r[0] + ' × ' + r[2] + '/' + (r[1] + r[2]) + ' = ' + r[4]);
   };
 
   // ============ 5-2 분수와 소수 크기 비교 ============

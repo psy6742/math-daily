@@ -73,16 +73,20 @@
     return P(E(fMix(Aa) + ' ÷ ' + fMix(Bb) + ' = □'), A_num(r9, frac(r9)), fMix(Aa) + ' ÷ ' + fMix(Bb) + ' = ' + frac(Aa) + ' × ' + frac(F(Bb.d, Bb.n)) + ' = ' + fMix(r9));
   };
 
-  // 나눗셈 기초 (똑같이 나누어 담기)
+  // 나눗셈 기초 (똑같이 묶어 덜어내기) — 덜어내는 식 → 18 ÷ □ = □
   G.divShare = function (rng, p) {
-    var b = ri(rng, 2, 5), q = ri(rng, 2, 6), a = b * q;
-    var item = pick(rng, ['사과', '구슬', '연필', '딱지', '초콜릿']);
-    if (rng() < 0.5) {
-      return intP('<span class="qline"><span class="qtext">' + item + ' ' + a + '개를 ' + b + '사람이 똑같이 나누어 가지만 한 사람이 몇 개씩인지 쓰세요.</span></span>' + BL,
-        q, a + ' ÷ ' + b + ' = ' + q);
-    }
-    return intP('<span class="qline"><span class="qtext">' + item + ' ' + a + '개를 한 봉지에 ' + b + '개씩 담으면 몇 봉지인지 쓰세요.</span></span>' + BL,
-      q, a + ' ÷ ' + b + ' = ' + q);
+    return retry(rng, function () {
+      var b = ri(rng, 2, 9), q = ri(rng, 2, 8), a = b * q;
+      if (a > 81) return null;
+      var sub = String(a);
+      for (var i = 0; i < q; i++) sub += ' - ' + b;
+      sub += ' = 0';
+      var ans = A_series([F(b), F(q)], b + ', ' + q, true, '');
+      ans.ui = { kind: 'boxes', max: [2, 2], need: [0, 1], join: 'comma' };
+      ans.parts = [String(b), String(q)];
+      var html = E(sub + '  →  ' + a + ' ÷ □ = □');
+      return P(html, ans, sub + ' → ' + a + ' ÷ ' + b + ' = ' + q);
+    });
   };
 
   // 소수 알아보기 (0.1이 몇 개)
@@ -176,47 +180,69 @@
     });
   };
 
-  // ---- 단위 합·차 (가로/세로, 두 단위 답) ----
+  // ---- 단위 합·차 (가로/세로 — 단위까지 답해야 하는 문제: 아이가 단위 버튼으로 단위를 고른다) ----
   G.unitsum = function (rng, p) {
     var kind = p.kind, op = p.op || '+', form = p.form || 'h';
-    var unitMain, unitSub;
-    if (kind === 'vol') { unitMain = 'L'; unitSub = 'mL'; }
-    else if (kind === 'mass') { unitMain = 'kg'; unitSub = 'g'; }
-    else if (kind === 'time') { unitMain = '시간'; unitSub = '분'; }
+    var opS = op === '+' ? '+' : '−';
+    var ans, html, sol;
     if (kind === 'length') {
-      var a0 = ri(rng, 11, 88), b0 = ri(rng, 11, 88);
-      if (op === '-' && a0 <= b0) return null;
-      if (op === '+' && a0 + b0 > 199) return null;
-      var r0 = op === '+' ? a0 + b0 : a0 - b0;
-      var h0 = form === 'v' ? M.vArith(a0, b0, op === '+' ? '+' : '−', String(r0).length) + '<span class="unit">cm</span>' : E(a0 + ' cm ' + op + ' ' + b0 + ' cm = □');
-      return P(h0, A_num(F(r0), String(r0) + ' cm'), a0 + ' ' + op + ' ' + b0 + ' = ' + r0 + ' cm');
+      // 6m 50cm + 3m 10cm 꼴 (받아올림·받아내림 없음)
+      return retry(rng, function () {
+        var am = ri(rng, 1, 6), bm = ri(rng, 1, 3), ac, bc;
+        if (op === '+') {
+          ac = ri(rng, 11, 88); bc = ri(rng, 11, 88);
+          if (ac + bc > 99) return null;
+        } else {
+          if (am <= bm) return null;
+          ac = ri(rng, 21, 98); bc = ri(rng, 11, ac);
+        }
+        var total = op === '+' ? (am * 100 + ac) + (bm * 100 + bc) : (am * 100 + ac) - (bm * 100 + bc);
+        var rm = Math.floor(total / 100), rc = total % 100;
+        var aStr = am + 'm ' + ac + 'cm', bStr = bm + 'm ' + bc + 'cm';
+        var ansHtml = rm + 'm' + (rc ? ' ' + rc + 'cm' : '');
+        var body = form === 'v'
+          ? '<span class="uvert"><span class="ur">' + aStr + '</span><span class="ur"><b>' + opS + '</b> ' + bStr + '</span><i class="uline"></i><span class="ur ans">' + BL + '</span></span>'
+          : E(aStr + ' ' + opS + ' ' + bStr + ' = □');
+        var ans = M.A_unit(total, ['m', 'cm'], { 'm': 100, 'cm': 1 }, ansHtml);
+        return P(body, ans, aStr + ' ' + opS + ' ' + bStr + ' = ' + ansHtml);
+      });
     }
     var baseMain = kind === 'vol' ? 1000 : kind === 'mass' ? 1000 : 60;
-    var a1 = ri(rng, 1, 8) * baseMain + ri(rng, 1, 9) * 100 + (kind === 'time' ? 0 : 0);
-    var b1 = ri(rng, 1, 5) * baseMain + ri(rng, 1, 9) * 100;
-    if (kind === 'time') { a1 = ri(rng, 1, 4) * 60 + ri(rng, 1, 11) * 5; b1 = ri(rng, 1, 3) * 60 + ri(rng, 1, 11) * 5; }
-    if (op === '-' && a1 <= b1) return null;
-    var tot = op === '+' ? a1 + b1 : a1 - b1;
-    var main = Math.floor(tot / baseMain), sub = tot % baseMain;
-    var aStr = fmtU(a1, baseMain, unitMain, unitSub), bStr = fmtU(b1, baseMain, unitMain, unitSub);
-    var expr = aStr + ' ' + op + ' ' + bStr;
-    var html;
-    if (form === 'v') {
-      html = '<span class="uvert"><span class="ur">' + aStr + '</span><span class="ur"><b>' + op + '</b> ' + bStr + '</span><i class="uline"></i><span class="ur ans">' + BL + ' <em>' + unitMain + ' ' + unitSub + '</em></span></span>';
-    } else {
-      html = E(expr + ' = □');
-    }
-    return P(html, A_series([F(main), F(sub)], main + ' ' + unitMain + ' ' + sub + ' ' + unitSub, true, '예: ' + main + ', ' + sub),
-      expr + ' = ' + main + ' ' + unitMain + ' ' + sub + ' ' + unitSub);
+    var unitMain = kind === 'vol' ? 'L' : kind === 'mass' ? 'kg' : '시간';
+    var unitSub = kind === 'vol' ? 'mL' : kind === 'mass' ? 'g' : '분';
+    var factors = {}; factors[unitMain] = baseMain; factors[unitSub] = 1;
+    return retry(rng, function () {
+      var a1, b1;
+      if (kind === 'time') { a1 = ri(rng, 1, 4) * 60 + ri(rng, 1, 11) * 5; b1 = ri(rng, 1, 3) * 60 + ri(rng, 1, 11) * 5; }
+      else {
+        var main1 = kind === 'vol' ? ri(rng, 1, 5) : ri(rng, 1, 4);
+        var main2 = kind === 'vol' ? ri(rng, 1, 3) : ri(rng, 1, 2);
+        var sub1 = ri(rng, 1, 5) * 100, sub2 = ri(rng, 1, 4) * 100;
+        a1 = main1 * 1000 + sub1; b1 = main2 * 1000 + sub2;
+      }
+      if (op === '-' && a1 <= b1) return null;
+      var tot = op === '+' ? a1 + b1 : a1 - b1;
+      var main = Math.floor(tot / baseMain), sub = tot % baseMain;
+      var aStr = fmtU(a1, baseMain, unitMain, unitSub), bStr = fmtU(b1, baseMain, unitMain, unitSub);
+      var ansHtml = main + unitMain + (sub ? ' ' + sub + unitSub : '');
+      var body;
+      if (form === 'v') {
+        body = '<span class="uvert"><span class="ur">' + aStr + '</span><span class="ur"><b>' + opS + '</b> ' + bStr + '</span><i class="uline"></i><span class="ur ans">' + BL + '</span></span>';
+      } else {
+        body = E(aStr + ' ' + opS + ' ' + bStr + ' = □');
+      }
+      var ans = M.A_unit(tot, [unitMain, unitSub], factors, ansHtml);
+      return P(body, ans, aStr + ' ' + opS + ' ' + bStr + ' = ' + ansHtml);
+    });
   };
-  function fmtU(v, base, um, us) { var m = Math.floor(v / base), s = v % base; return m + ' ' + um + (s ? ' ' + s + ' ' + us : ''); }
+  function fmtU(v, base, um, us) { var m = Math.floor(v / base), s = v % base; return m + um + (s ? ' ' + s + us : ''); }
 
   // 분수 도형
   G.fracShape = function (rng, p) {
     var d = ri(rng, 2, 9), n = ri(rng, 1, d - 1);
     var cells = '';
     for (var i = 0; i < d; i++) cells += '<span class="fc' + (i < n ? ' on' : '') + '"></span>';
-    var html = '<span class="fracshape"><span class="fsrow">' + cells + '</span><span class="fsq">색칠한 부분은 전체의</span>' + BL + '<span class="fsq">입니다.</span></span>';
+    var html = '<span class="fracshape"><span class="fsrow">' + cells + '</span><span class="fsq">색칠한 부분은 전체의</span><span class="blank qblank"></span><span class="fsq">입니다.</span></span>';
     var f = F(n, d);
     return P(html, A_num(f, frac(f)), '전체 ' + d + '칸 중 ' + n + '칸 → ' + n + '/' + d);
   };
@@ -248,20 +274,23 @@
     return baseConv(rng, p);
   };
 
-  // 크기가 같은 분수 3개 만들기 — 중복 없이 크기가 같으면 정답
+  // 크기가 같은 분수 3개 만들기 — 정답 예시 없이, 분수선 그어진 입력 칸 3개
   G.equalfrac = function (rng, p) {
     var d = ri(rng, 2, 9), n = ri(rng, 1, d - 1);
+    if (M.gcd(n, d) !== 1) return null; // 문제의 분수를 기약분수로 보여 주기 위해
     var base = F(n, d);
     var check = function (str) {
       var parts = String(str).split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x.length; });
       if (parts.length !== 3) return false;
       var seen = {};
       for (var i = 0; i < parts.length; i++) {
-        var f = M.parseNum(parts[i]);
-        if (!f) return false;
-        if (f.n !== base.n || f.d !== base.d) return false;
-        if (f.d === d) return false;
-        var key = f.n + '/' + f.d;
+        var m = parts[i].match(/^(\d+)\s*\/\s*(\d+)$/);
+        if (!m) return false;
+        var rn = +m[1], rd = +m[2];
+        if (!rd) return false;
+        if (rd === d && rn === n) return false; // 문제의 분수 그대로는 안 됨
+        if (rn * base.d !== rd * base.n) return false; // 크기가 같아야 함
+        var key = rn + '/' + rd;
         if (seen[key]) return false;
         seen[key] = 1;
       }
@@ -269,9 +298,13 @@
     };
     var ex = [];
     for (var k = 2; ex.length < 3; k++) ex.push((n * k) + '/' + (d * k));
-    var html = '<span class="qline multi"><span class="qtext">' + n + '/' + d + '와 크기가 같은 분수를 3개 쓰세요.</span>' +
-      '<span class="hintline" style="font-size:.72em">서로 다른 분수 3개 (예: ' + ex[0] + ', ' + ex[1] + ', ' + ex[2] + ')</span></span>' + BL;
-    return P(html, A_custom(check, ex.join(', '), '예: ' + ex.join(', ')), n + '/' + d + ' = ' + ex.join(' = '));
+    var slot = M.fracSlot();
+    var html = '<span class="qline multi eqf"><span class="qtext">' + frac(base) + '와 크기가 같은 분수를 3개 쓰세요.</span>' +
+      '<span class="fslots">' + slot + '<span class="fscomma">,</span>' + slot + '<span class="fscomma">,</span>' + slot + '</span></span>';
+    var ans = A_custom(check, ex.join(', '), '');
+    ans.ui = { kind: 'fracs', n: 3 };
+    ans.parts = ex.map(function (s) { var q2 = s.split('/'); return '<span class="fr"><span class="fn">' + q2[0] + '</span><span class="fd">' + q2[1] + '</span></span>'; });
+    return P(html, ans, n + '/' + d + ' = ' + ex.join(' = '));
   };
 
   global.GENS3 = G;

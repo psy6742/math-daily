@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="일일 연산">
 <meta name="theme-color" content="#2B4067">
-<title>일일 연산 챌린지 v3.1 — 초등 1~6학년 10문제</title>
+<title>일일 연산 챌린지 v3.2 — 초등 1~6학년 10문제</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -224,10 +224,45 @@ button,.chip,.strow,.sbtn,.modebtn,.iconbtn,.kbtn,.kparent,.startbtn,.pickbtn,.v
 .ws-body .ldiv{font-size:1em}
 .ws-body .qtable{font-size:.9em}
 .ws-body .g100{font-size:1em}
-/* 답 자리: 미리보기·인쇄에서는 밑줄도 점선 네모도 없이 깨끗하게 */
-.sheet .blank{border:0;background:transparent;min-width:2.4em}
+/* 답 자리: 식 맨 끝 '=' 뒤 최종 답은 깨끗하게, 식 중간·앞 빈칸은 □ 네모로 */
+.sheet .blank.ansblank{border:0;background:transparent;min-width:2.4em}
+.sheet .blank.qblank{border:1.5px solid #333;border-radius:4px;background:#fff;min-width:1.55em;width:1.55em;height:1.28em;display:inline-block;vertical-align:middle;margin:0 .16em}
 .sheet .vert .vblank{border:0;background:transparent}
 .sheet .ldiv .lq .blank{min-width:1.06em}
+.sheet .mfig .mbox .blank{border:0;background:transparent;min-width:0;width:100%;height:100%;margin:0;display:flex;align-items:center;justify-content:center}
+.sheet .dfig .dbox .blank{border:0;background:transparent}
+.sheet .v1grid .v1blank{border:0;background:transparent}
+.sheet .fracslot{display:inline-flex;align-items:center;justify-content:center;width:2.3em;height:2.5em;vertical-align:middle;position:relative}
+.sheet .fracslot::after{content:"";position:absolute;left:12%;right:12%;top:50%;border-top:1.7px solid currentColor}
+.clockwrap.read{flex-direction:column;gap:.35em;align-items:center}
+.clabel .cmin{font-size:1em;font-weight:700}
+.clockwrap .clabel small{display:none}
+/* 가지치기 도식 (여러 가지 방법으로 덧셈·뺄셈) */
+.mfig{position:relative;display:inline-block;width:13em;height:6.5em;vertical-align:middle}
+.mfig .mlines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;display:block}
+.mfig .mlines text{font-family:inherit}
+.mfig .mbox{position:absolute;display:flex;align-items:center;justify-content:center;border:2px solid var(--ink);border-radius:3px;background:#fff;box-sizing:border-box}
+.mfig .mbox .blank{min-width:0;width:100%;height:100%;margin:0;border:0;background:transparent;display:flex;align-items:center;justify-content:center;color:var(--navy);font-weight:700}
+.qline.rel2{display:flex;flex-direction:column;align-items:flex-start;gap:.16em}
+.qline.rel2 .relrow{display:flex;align-items:center;gap:.3em;line-height:1.3}
+.qline.rel2 .relrow:last-child{padding-left:1.05em}
+.fslots{display:inline-flex;align-items:center;gap:.45em;vertical-align:middle}
+.fscomma{font-weight:700;font-size:1em}
+/* 1학년 세로셈 점선 격자 */
+.v1grid{display:inline-grid;grid-template-columns:1.7em 1.7em 1.7em;grid-auto-rows:1.75em;vertical-align:middle;line-height:1.2;font-weight:700;border:1px dotted #8a846f}
+.v1grid .v1r{display:contents}
+.v1grid .v1c{border-right:1px dotted #a49c88;border-bottom:1px dotted #a49c88;display:flex;align-items:center;justify-content:center;font-size:1em;padding:0}
+.v1grid .v1r .v1c:nth-child(3){border-right:0}
+.v1grid .v1r:nth-child(2) .v1c{border-bottom:0}
+.v1grid .v1r.res .v1c{border-top:2px solid currentColor}
+.v1grid .v1r:last-child .v1c{border-bottom:0}
+.v1grid .v1c.op{font-weight:800}
+.v1grid .v1blank{min-width:0;width:1.2em;height:1.3em;margin:0;border:0;background:transparent;display:inline-block}
+/* 세로 나눗셈 몫 슬롯 */
+.ldiv .lbot{justify-content:flex-end}
+.vdivslot{display:inline-block;height:1.04em}
+.sheet.longstep .ws-body .eq{font-size:.8em}
+.sheet.longstep .ws-item{padding:.65em 0 .6em}
 /* 10×10 문제지 */
 .sheet.gridsheet{font-size:14px}
 .sheet.gridsheet .g100 td{height:2.4em}
@@ -380,6 +415,49 @@ body.kidmode{background:#E7DFCF;overflow:hidden}
 .kkeys button:active{transform:translateY(1px);background:#EFE7D7}
 .kkeys button.ok{background:var(--green);color:#fff;border-color:var(--green);font-size:20px;box-shadow:0 3px 0 var(--green-d)}
 .khint{font-size:11px;color:var(--ink3);text-align:center;margin-top:6px;font-weight:700;min-height:15px;line-height:1.3}
+/* 입력 칸·분수·단위·기호 패드 확장 (v3.2) */
+.kprob.kprob-md{font-size:32px}
+.kprob.kprob-sm{font-size:24px;line-height:1.35}
+.kprob.kprob-md .mfig{font-size:.9em}
+.kprob.kprob-sm .mfig{font-size:1em}
+.kprob .kblank.kbox{border:3px dashed #A8BCD8;background:#EAF2FE;border-radius:10px;color:var(--navy);font-weight:800;font-size:.9em;min-width:1.35em;height:1.15em;line-height:1;padding:0 .18em;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin:0 .08em;touch-action:manipulation}
+.kprob .kblank.kbox.sel{border-style:solid;border-color:var(--orange);background:#FFF3E2;box-shadow:0 0 0 3px rgba(233,137,59,.22)}
+.kprob .kbox.shake{animation:shake .28s}
+.kprob .mfig{font-size:.86em}
+.kprob .mfig .mbox .kbox{width:100%;height:100%;min-width:0;margin:0;border-radius:5px;border-width:2.5px;font-size:.78em;padding:0;box-shadow:none}
+.kprob .mfig .mbox .kbox.sel{box-shadow:0 0 0 2px rgba(233,137,59,.3)}
+.kprob .v1grid{font-size:1.12em}
+.kprob .v1grid .v1c{padding:0}
+.kprob .v1grid .kbox{min-width:1.05em;width:1.05em;height:1.05em;font-size:.86em;border-width:2.5px;border-radius:7px;margin:0;padding:0}
+/* 분수·대분수 입력 칸 */
+.kfracbox{display:inline-flex;align-items:center;gap:.14em;vertical-align:middle;margin:0 .1em}
+.kfracbox.mixed .kfw{font-size:1em;min-width:1.45em;height:1.12em;margin-right:.08em}
+.kfracf,.kfracslot{display:inline-flex;flex-direction:column;align-items:center;line-height:1;vertical-align:middle}
+.kfcell{border:3px dashed #A8BCD8;background:#EAF2FE;border-radius:10px;min-width:1.4em;height:1.08em;font-size:.84em;font-weight:800;color:var(--navy);display:inline-flex;align-items:center;justify-content:center;padding:0 .18em;line-height:1;touch-action:manipulation}
+.kfracbox.mixed .kfw{font-size:1em}
+.kfcell.sel{border-style:solid;border-color:var(--orange);background:#FFF3E2;box-shadow:0 0 0 3px rgba(233,137,59,.22)}
+.kfcell:active{transform:translateY(1px)}
+.kfbar{display:block;width:100%;min-width:1.9em;height:0;border-top:3px solid var(--ink);margin:.07em 0}
+.kprob .fslots{gap:.4em}
+.kprob .kfracslot .kfcell{font-size:.78em;min-width:1.5em;height:1.08em}
+/* 기호(＜ ＞ ＝)만 있는 패드 */
+.kkeys.ksym{grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1.15fr}
+.kkeys.ksym button{font-size:38px}
+.kkeys.ksym .symok{grid-column:1 / -1;font-size:23px}
+/* 시계 그리기 버튼 */
+.kextra.clockextra{display:grid;grid-template-columns:1fr 1fr;gap:6px;min-height:auto;margin-bottom:8px}
+.kextra.clockextra button{height:46px;font-size:14px;padding:0 4px;flex:none}
+.kkeys.kclock{display:flex;align-items:flex-end;grid-template:none}
+.kkeys.kclock .clockok{flex:1;height:120px;font-size:26px;border-radius:16px}
+/* 세로 나눗셈 몫·나머지 칸 */
+.kprob .vdivgrid{margin:0}
+.kprob .vdivslot{display:none}
+.vremwrap{display:inline-flex;align-items:center;gap:.35em;margin-left:.45em;vertical-align:middle;font-weight:800;color:var(--ink2)}
+.vremwrap .vdots{font-size:1em;line-height:1}
+.kprob .ldiv .lq .vgrid .vcell{width:1.02em;height:1.02em;font-size:1em;border-width:2.5px;border-radius:7px}
+.kprob .vgrid .vcell:active{transform:translateY(1px)}
+/* 결과 오답 줄의 도식·격자 */
+.rrow .rq .kblank,.rrow .rq .rbox{min-width:1em}
 /* 인터랙티브 시계 */
 .clockplay{display:flex;flex-direction:column;align-items:center;gap:8px}
 .clockplay svg{width:300px;height:300px;touch-action:none;cursor:pointer}
@@ -435,6 +513,10 @@ body.kidmode{background:#E7DFCF;overflow:hidden}
 .rrow .rq .vert .vline{margin:.01em 0 .02em}
 .rrow .rq .vert .vc{width:1.1em}
 .rrow .rq .dfig{zoom:.54}
+.rrow .rq .mfig{zoom:.5}
+.rrow .rq .v1grid{zoom:.56}
+.rrow .rq .fracslot{zoom:.6}
+.rrow .rq .kblank,.rrow .rq .kbox{min-width:1.1em;padding:0 .15em;font-size:.9em}
 .rrow .rq .clock{width:2.7em;height:2.7em}
 .rrow .rq .qtable{font-size:.72em}
 .rrow .rq .qtable th,.rrow .rq .qtable td{padding:.1em .2em}
@@ -538,7 +620,9 @@ body.kidmode{background:#E7DFCF;overflow:hidden}
   /* 왼쪽 열 1~5번, 오른쪽 열 6~10번 */
   #printSheet .ws-grid{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(5,auto);column-gap:6mm}
   #printSheet .ws-item{break-inside:avoid;min-height:0;padding:.42em 0 .38em}
-  #printSheet .blank{border:0;background:transparent}
+  #printSheet .blank.ansblank{border:0;background:transparent}
+  #printSheet .blank.qblank{border:1.2px solid #111}
+  #printSheet .mfig .mbox{border-color:#111}
   #printSheet .ws-head{border-bottom-color:#111}
   #printSheet .ws-code b,#printSheet .ws-grade,#printSheet .ws-chapter{color:#111}
   #printSheet .ws-ins{color:#111}
@@ -548,6 +632,7 @@ body.kidmode{background:#E7DFCF;overflow:hidden}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
+<style id="printPageStyle"></style>
 </head>
 <body>
 <div id="app"></div>

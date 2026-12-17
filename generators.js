@@ -76,7 +76,7 @@
   function sameVal(a, b) { return a && b && a.n === b.n && a.d === b.d; }
 
   // ================= HTML 조각 =================
-  var BL = '<span class="blank"></span>';
+  var BL = '<span class="blank ansblank"></span>';
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function fr(n, d) { return '<span class="fr"><span class="fn">' + n + '</span><span class="fd">' + d + '</span></span>'; }
   function mix(w, n, d) { return '<span class="mx"><span class="mi">' + w + '</span>' + fr(n, d) + '</span>'; }
@@ -97,7 +97,12 @@
       if (m.index > last) out += esc(s.slice(last, m.index));
       last = m.index + m[0].length;
       var t = m[0];
-      if (t === '□') out += BL;
+      if (t === '□') {
+        // '=' 뒤 식 맨 끝의 최종 답 자리만 네모 없이 깨끗하게, 식 중간·앞의 빈칸은 □ 네모로 그린다.
+        var before = s.slice(0, m.index).replace(/\s+$/, '');
+        var after = s.slice(m.index + 1).trim();
+        out += (before.slice(-1) === '=' && after === '') ? '<span class="blank ansblank"></span>' : '<span class="blank qblank"></span>';
+      }
       else if (/^\d+_\d+\/\d+$/.test(t)) { var p = t.split('_'), q = p[1].split('/'); out += mix(p[0], q[0], q[1]); }
       else if (/^\d+\/\d+$/.test(t)) { var q2 = t.split('/'); out += fr(q2[0], q2[1]); }
       else if (t === '-') out += '<span class="op">−</span>';
@@ -136,8 +141,19 @@
     var arow = '<div class="vr">' + vChars(padLeft(a, w)) + '</div>';
     var brow = '<div class="vr"><span class="vc op">' + op + '</span>' + vChars(padLeft(b, w - 1)) + '</div>';
     var rl = resultLen || w;
-    var res = '<div class="vr res"><span class="vc op"></span><span class="blank vblank" style="min-width:calc(' + rl + ' * 1.28em)"></span></div>';
+    var res = '<div class="vr res"><span class="vc op"></span><span class="blank ansblank vblank" style="min-width:calc(' + rl + ' * 1.28em)"></span></div>';
     return '<span class="vert">' + arow + brow + '<div class="vline"></div>' + res + '</span>';
+  }
+  /* 1학년 세로셈: 점선 격자 칸 (연산칸 | 십의 자리 | 일의 자리) + 받아쓸 답 칸 2개 */
+  function vArithG1(a, b, op) {
+    a = String(a); b = String(b);
+    function dg(s) { return [s.length > 1 ? s[s.length - 2] : '', s[s.length - 1]]; }
+    var A = dg(a), B = dg(b);
+    var rows =
+      '<div class="v1r"><span class="v1c op"></span><span class="v1c">' + A[0] + '</span><span class="v1c">' + A[1] + '</span></div>' +
+      '<div class="v1r"><span class="v1c op">' + (op === '+' ? '+' : '−') + '</span><span class="v1c">' + B[0] + '</span><span class="v1c">' + B[1] + '</span></div>' +
+      '<div class="v1r res"><span class="v1c op"></span><span class="v1c ans"><span class="blank ansblank v1blank"></span></span><span class="v1c ans"><span class="blank ansblank v1blank"></span></span></div>';
+    return '<span class="v1grid">' + rows + '</span>';
   }
   /* 세로셈 곱셈: 곱하는 수가 두 자리면 부분곱 줄까지 */
   function vMul(a, b, resultLen, mulLines) {
@@ -156,7 +172,7 @@
     return '<span class="vert">' + rows + '</span>';
   }
   var LD_CW = 1.02, LD_CURVE = 0.40, LD_OVER = 0.06, LD_H = 1.15, LD_SW = 0.1;
-  function longDiv(dividend, divisor, qLen) {
+  function longDiv(dividend, divisor) {
     var dv = String(dividend), ds = String(divisor);
     var nV = dv.length, nD = ds.length;
     var W = LD_CURVE + nV * LD_CW + LD_OVER;
@@ -164,8 +180,8 @@
     var dds = '', cells = '';
     for (var i = 0; i < nD; i++) dds += '<span class="vc">' + ds[i] + '</span>';
     for (var j = 0; j < nV; j++) cells += '<span class="vc">' + dv[j] + '</span>';
-    var qw = (qLen || 1) * LD_CW;
-    return '<span class="ldiv"><span class="lq"><span class="blank" style="min-width:' + qw.toFixed(2) + 'em"></span></span>' +
+    // 몫 자릿수 힌트를 없애기 위해 자리 폭을 몫 길이로 정하지 않고 고정 슬롯을 둔다 (아이 모드에서 5칸 격자로 바뀜)
+    return '<span class="ldiv"><span class="lq"><span class="vdivslot"></span></span>' +
       '<span class="lbot"><span class="ld">' + dds + '</span>' +
       '<span class="lbrk">' +
       '<svg class="lbrsvg" style="width:' + W.toFixed(3) + 'em;height:' + LD_H.toFixed(2) + 'em" viewBox="0 0 ' + W.toFixed(3) + ' ' + LD_H.toFixed(2) + '" aria-hidden="true">' +
@@ -178,15 +194,18 @@
     for (var i = 0; i < n; i++) s += '<i></i>';
     return s + '</span>';
   }
-  // 시계 (바늘 포함) — 시각 읽기용
+  // 시계 (바늘 포함) — 시각 읽기용 (1분 단위 눈금 60칸)
   function clockSvg(h, m, size) {
     var cx = 60, cy = 60;
     var s = '<svg class="clock" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">';
     s += '<circle cx="60" cy="60" r="54" fill="#fff" stroke="#2B4067" stroke-width="3"/>';
+    for (var t = 0; t < 60; t++) {
+      var ta = t * Math.PI / 30, tr1 = t % 5 === 0 ? 44 : 48, tr2 = 50;
+      s += '<line x1="' + (cx + tr1 * Math.sin(ta)).toFixed(1) + '" y1="' + (cy - tr1 * Math.cos(ta)).toFixed(1) + '" x2="' + (cx + tr2 * Math.sin(ta)).toFixed(1) + '" y2="' + (cy - tr2 * Math.cos(ta)).toFixed(1) + '" stroke="#2B4067" stroke-width="' + (t % 5 === 0 ? 1.8 : 0.8) + '"/>';
+    }
     for (var i = 1; i <= 12; i++) {
-      var a = i * Math.PI / 6, r1 = 46, r2 = 50;
-      s += '<line x1="' + (cx + r1 * Math.sin(a)).toFixed(1) + '" y1="' + (cy - r1 * Math.cos(a)).toFixed(1) + '" x2="' + (cx + r2 * Math.sin(a)).toFixed(1) + '" y2="' + (cy - r2 * Math.cos(a)).toFixed(1) + '" stroke="#2B4067" stroke-width="2"/>';
-      s += '<text x="' + (cx + 37 * Math.sin(a)).toFixed(1) + '" y="' + (cy - 37 * Math.cos(a) + 4).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#2B4067">' + i + '</text>';
+      var a = i * Math.PI / 6;
+      s += '<text x="' + (cx + 35 * Math.sin(a)).toFixed(1) + '" y="' + (cy - 35 * Math.cos(a) + 4).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#2B4067">' + i + '</text>';
     }
     var ha = ((h % 12) + m / 60) * Math.PI / 6, ma = m * Math.PI / 30;
     s += '<line class="hourh" x1="60" y1="60" x2="' + (60 + 26 * Math.sin(ha)).toFixed(1) + '" y2="' + (60 - 26 * Math.cos(ha)).toFixed(1) + '" stroke="#1C2D4B" stroke-width="5" stroke-linecap="round"/>';
@@ -228,6 +247,8 @@
     return '<span class="dfig"><span class="dbox dbl top">' + l + '</span><span class="dbox dbr top">' + r + '</span>' +
       '<span class="dbox dtop bottom">' + bottom + '</span>' + diagSVG('combine') + '</span>';
   }
+  // 분수 입력 칸 (분자·분수선·분모) — 인쇄에서는 쓰는 칸, 아이 모드에서는 입력 칸으로 바뀜
+  function fracSlot() { return '<span class="fracslot"></span>'; }
   // 표 (여러 칸)
   function tableHTML(head, rows, cls) {
     var s = '<table class="qtable' + (cls ? ' ' + cls : '') + '">';
@@ -252,6 +273,8 @@
   function A_clock(h, m) { return { k: 'clock', h: h, m: m, html: h + '시' + (m ? ' ' + m + '분' : '') }; }
   function A_grid(rows) { return { k: 'grid', rows: rows, html: '표 전체' }; }
   function A_custom(check, html, hint) { return { k: 'custom', check: check, html: html, hint: hint }; }
+  // 단위까지 답해야 하는 문제 (길이·시간·들이·무게의 합/차)
+  function A_unit(total, units, factors, html) { return { k: 'unit', total: F(total), units: units, factors: factors, html: html }; }
 
   function P(html, ans, sol, kind) { var o = { html: html, ans: ans, sol: sol || '' }; if (kind) o.kind = kind; return o; }
   function numP(html, f, sol) { return P(html, A_num(f, frac(f)), sol); }
@@ -303,8 +326,8 @@
   global.MD3 = {
     makeRng: makeRng, hashStr: hashStr, F: F, frac: frac, fToDec: fToDec, parseNum: parseNum, gcd: gcd, lcm: lcm,
     divisors: divisors, esc: esc, E: E, clockSvg: clockSvg, clockEmpty: clockEmpty, diagSplit: diagSplit, diagCombine: diagCombine,
-    longDiv: longDiv, vArith: vArith, tableHTML: tableHTML, ladderHTML: ladderHTML, BL: BL, A_num: A_num, A_series: A_series,
-    A_sym: A_sym, A_time: A_time, A_clock: A_clock, A_rem: A_rem, A_grid: A_grid, A_custom: A_custom, P: P, numP: numP, intP: intP,
+    longDiv: longDiv, vArith: vArith, vArithG1: vArithG1, fracSlot: fracSlot, tableHTML: tableHTML, ladderHTML: ladderHTML, BL: BL, A_num: A_num, A_series: A_series,
+    A_sym: A_sym, A_time: A_time, A_clock: A_clock, A_rem: A_rem, A_grid: A_grid, A_custom: A_custom, A_unit: A_unit, P: P, numP: numP, intP: intP,
     withAnswer: withAnswer, ri: ri, pick: pick, shuffle: shuffle, between: between, parseSpec: parseSpec, workLines: workLines
   };
 })(typeof window !== 'undefined' ? window : globalThis);

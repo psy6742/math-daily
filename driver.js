@@ -41,6 +41,7 @@
       if (!s) return false;
       if (ans.k === 'custom') return !!ans.check(s);
       if (ans.k === 'num') { var f = parseNum(s); return f ? (f.n === ans.f.n && f.d === ans.f.d) : false; }
+      if (ans.k === 'unit') return checkUnitAnswer(s, ans);
       if (ans.k === 'rem') {
         var ps = splitNums(s);
         if (ps.length !== 2) return false;
@@ -77,16 +78,36 @@
     return false;
   }
 
+  // 단위까지 답해야 하는 문제: 숫자마다 단위가 붙어야 하며, 단위가 없으면 오답
+  var UNIT_ALIAS = { 'ml': 'mL', 'mL': 'mL', 'l': 'L', 'L': 'L', 'g': 'g', 'kg': 'kg', 'cm': 'cm', 'm': 'm', 'mm': 'mm', 'km': 'km', '시간': '시간', '분': '분', '초': '초', '일': '일', '개월': '개월', '년': '년' };
+  function checkUnitAnswer(s, ans) {
+    if (!ans || !ans.factors) return false;
+    var str = String(s).replace(/\s+/g, '');
+    if (!str) return false;
+    var re = /(\d+(?:\.\d+)?)([A-Za-z가-힣]+)/g, m, total = 0, used = 0, covered = '';
+    while ((m = re.exec(str))) {
+      var u = UNIT_ALIAS[m[2]] || m[2];
+      if (!(u in ans.factors)) return false;
+      var val = parseNum(m[1]); if (!val) return false;
+      total += (val.n / val.d) * ans.factors[u];
+      used++; covered += m[0];
+    }
+    if (!used) return false; // 단위 미입력 → 오답
+    if (covered !== str) return false;
+    var t = ans.total;
+    return Math.abs(total - t.n / t.d) < 1e-6;
+  }
   function extraKeys(ans) {
     if (!ans) return [];
     switch (ans.k) {
       case 'num': return ['/', '.', ' '];
       case 'rem': return ['⋯', '.', ' '];
       case 'sym': return ['<', '>', '='];
-      case 'series': return [',', '/', ' '];
+      case 'series': return [',', '/', '.', ' '];
       case 'ratio2': return [':', '/'];
       case 'time': return [':', '시', '분'];
       case 'custom': return ['/', '×', ',', ' '];
+      case 'unit': return [];
       case 'grid': return [];
       case 'clock': return [];
       default: return [];
@@ -97,27 +118,44 @@
     switch (ans.k) {
       case 'num': return '/ · . 로 분수·소수 입력';
       case 'rem': return '몫 ⋯ 나머지';
-      case 'sym': return '<, >, = 중 하나';
-      case 'series': return '쉼표로 차례대로 (예: 4, 300)';
-      case 'ratio2': return '예: 9 : 12';
-      case 'time': return '예: 3시 30분';
+      case 'sym': return '<, >, = 중 하나를 고르세요';
+      case 'series': return '쉼표로 차례대로 쓰세요';
+      case 'ratio2': return '비를 : 로 쓰세요';
+      case 'time': return '시와 분을 쓰세요';
       case 'clock': return '시계를 눌러 바늘을 맞추세요';
       case 'grid': return '100칸을 모두 채우세요';
-      case 'custom': return (ans.hint || '식을 쓰세요');
+      case 'unit': return '숫자와 단위 버튼으로 답을 쓰세요';
+      case 'custom': return '답을 쓰세요';
       default: return '답을 입력하세요';
     }
   }
 
   // ---------- 빈칸 개수 확인 / 생성 ----------
   function blankCount(html) {
-    var m = String(html).match(/<span class="blank[^"]*"[^>]*><\/span>/g);
-    return m ? m.length : 0;
+    var h = String(html);
+    var m = h.match(/<span class="blank[^"]*"[^>]*><\/span>/g);
+    var n = m ? m.length : 0;
+    var f = h.match(/<span class="fracslot"[^>]*><\/span>/g);
+    if (f) n += f.length;
+    var v = h.match(/<span class="vdivslot"[^>]*><\/span>/g);
+    if (v) n += v.length;
+    return n;
   }
   function validateProblem(p, spec) {
     if (!p || typeof p.html !== 'string') return false;
     if (/NaN|undefined|Infinity/.test(p.html)) return false;
     if (!p.ans || !p.ans.k) return false;
-    if (p.kind !== 'grid' && p.kind !== 'clock' && blankCount(p.html) < 1) return false;
+    var bc = blankCount(p.html);
+    if (p.kind !== 'grid' && p.kind !== 'clock' && bc < 1) return false;
+    var ui = p.ans.ui;
+    if (ui && ui.kind === 'boxes') {
+      var need = (ui.n != null) ? ui.n : (p.ans.parts ? p.ans.parts.length : null);
+      if (need != null && bc !== need) return false;
+    }
+    if (ui && ui.kind === 'fracs') {
+      var needF = (ui.n != null) ? ui.n : (p.ans.parts ? p.ans.parts.length : null);
+      if (needF != null && bc !== needF) return false;
+    }
     return true;
   }
   function genWorksheet(key, seedStr, spec) {

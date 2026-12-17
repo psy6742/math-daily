@@ -91,19 +91,25 @@
         '<div class="gridhead"><span class="gno">No. ________</span><span>월&nbsp;&nbsp;&nbsp;&nbsp;일&nbsp;&nbsp;&nbsp;&nbsp;(&nbsp;&nbsp;&nbsp;분&nbsp;&nbsp;&nbsp;초)</span></div>' +
         '<div class="gridbody">' + probs[0].html + '</div>';
     }
-    var lines = workLineCount(st);
+    var lines = 0; // 세로셈·나눗셈 아래 가로 점선(풀이 줄)은 인쇄하지 않는다
     var items = probs.map(function (p, i) {
-      var wl = lines ? '<span class="wlines">' + new Array(lines + 1).join('<i></i>') + '</span>' : '';
+      var wl = '';
       return '<div class="ws-item"><div class="ws-num">' + (i + 1) + '</div><div class="ws-body">' + p.html + wl + '</div></div>';
     }).join('');
     return sheetHeadHTML(st, code) + nameRowHTML() + '<div class="ws-grid">' + items + '</div>';
   }
+  function setPageStyle(landscape) {
+    var ps = document.getElementById('printPageStyle');
+    if (!ps) { ps = document.createElement('style'); ps.id = 'printPageStyle'; document.head.appendChild(ps); }
+    ps.textContent = landscape ? '@page{size:A4 landscape;margin:9mm 10mm}' : '@page{size:A4 portrait;margin:10mm 11mm}';
+  }
   function updatePrintSheet() {
     var st = stepByCi(S.ci);
     var ps = $('#printSheet');
-    ps.className = 'sheet ' + sizeClass(st) + (isGrid(st) ? ' gridsheet' : '');
+    ps.className = 'sheet ' + sizeClass(st) + (isGrid(st) ? ' gridsheet' : '') + (st.gen === 'divShare' ? ' longstep' : '');
     ps.innerHTML = buildSheetHTML(getProbs(S.ci, S.code), st, S.code);
     document.body.classList.toggle('gridmode', isGrid(st));
+    setPageStyle(isGrid(st));
   }
   function doPrint() { updatePrintSheet(); window.print(); }
 
@@ -142,7 +148,7 @@
       '</section>' +
       '<section class="card paper-card">' +
       '<div class="pc-head"><span class="setno">#' + S.code + '</span><span class="meta">' + cnt + '</span><button class="smallbtn" id="btnNewCode">🔄 다른 문제지</button></div>' +
-      '<div class="paper-shell"><div class="sheet preview-sheet ' + sizeClass(st) + (isGrid(st) ? ' gridsheet' : '') + '" id="sheetPreview">' + sheet + '</div></div>' +
+      '<div class="paper-shell"><div class="sheet preview-sheet ' + sizeClass(st) + (isGrid(st) ? ' gridsheet' : '') + (st.gen === 'divShare' ? ' longstep' : '') + '" id="sheetPreview">' + sheet + '</div></div>' +
       '<div class="actions"><button class="btn-primary" id="btnPrint">🖨️ 문제지만 출력하기</button><button class="btn-secondary" id="btnAnswer">✅ 폰에서 정답 확인</button></div>' +
       '<div class="printnote"><span>답 자리는 인쇄용으로 깨끗하게 비워 둬요 · 정답지·풀이는 인쇄되지 않아요</span><span>예전 문제지는 번호 <b>#' + S.code + '</b>로 찾을 수 있어요</span></div>' +
       '</section></div>';
@@ -197,10 +203,29 @@
     $$('[data-pc]').forEach(function (b) { b.addEventListener('click', function () { pk.ch = +b.getAttribute('data-pc'); renderPickerSheet(); }); });
     $$('[data-pci]').forEach(function (b) { b.addEventListener('click', function () { selectCi(+b.getAttribute('data-pci')); }); });
   }
+  function answeredProblemHTML(p) {
+    var html = String(p.html), ans = p.ans || {};
+    if (ans.ui && ans.ui.kind === 'fracs') {
+      var parts = ans.parts || [], j = 0;
+      return html.replace(/<span class="fracslot"><\/span>/g, function () {
+        var v = parts[j++]; return '<span class="ans frans">' + (v != null ? v : esc(ans.html || '')) + '</span>';
+      });
+    }
+    if (ans.ui && ans.ui.kind === 'vdiv') {
+      return html.replace('<span class="vdivslot"></span>', '<span class="ans vans">' + esc(ans.html || '') + '</span>');
+    }
+    if (ans.ui && ans.ui.kind === 'boxes' && ans.parts && ans.parts.length) {
+      var k = 0;
+      return html.replace(/<span class="blank[^"]*"[^>]*><\/span>/g, function () {
+        var v = ans.parts[k++]; return '<span class="ans">' + (v != null ? v : '') + '</span>';
+      });
+    }
+    return MD.withAnswer(html, ans.html || '');
+  }
   function answerViewHTML() {
     var st = stepByCi(S.ci), probs = getProbs(S.ci, S.code);
     var rows = probs.map(function (p, i) {
-      return '<div class="ans-item"><div class="ans-no">' + (i + 1) + '</div><div class="ans-body"><div class="ans-q">' + MD.withAnswer(p.html, p.ans.html) + '</div><div class="ans-s">풀이: ' + esc(p.sol) + '</div></div></div>';
+      return '<div class="ans-item"><div class="ans-no">' + (i + 1) + '</div><div class="ans-body"><div class="ans-q">' + answeredProblemHTML(p) + '</div><div class="ans-s">풀이: ' + esc(p.sol) + '</div></div></div>';
     }).join('');
     var recent = (S.recent || []).slice(0, 8).map(function (r) {
       return '<button class="rc' + (r.code === S.code ? ' on' : '') + '" data-recent="' + r.code + '">#' + r.code + '</button>';
@@ -265,7 +290,7 @@
       '<div class="set-row"><button class="sbtn green" id="btnExport">⬇️ 내보내기</button><button class="sbtn" id="btnImport">⬆️ 불러오기</button><input type="file" id="importFile" accept=".json,application/json,text/plain" hidden></div></div>' +
       '<div class="set-block"><h4>🎒 오늘의 도전</h4><p>아이의 오늘 도전 기록(차수·결과)을 처음부터 다시 시작하게 해요. 단계별 최고 기록은 그대로 남아요.</p>' +
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px">일일 연산 챌린지 v3.1 · 기기 localStorage에만 저장 · 서버로 보내는 정보 없음 · 아이 모드의 보호자 버튼은 바로 전환돼요</div>'
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px">일일 연산 챌린지 v3.2 · 기기 localStorage에만 저장 · 서버로 보내는 정보 없음 · 아이 모드의 보호자 버튼은 바로 전환돼요</div>'
     );
     $('#setClose').addEventListener('click', closeModal);
     $('#btnExport').addEventListener('click', exportData);
@@ -310,9 +335,8 @@
   //  아이 모드
   // =========================================================
   var kid = {
-    phase: 'ready', cur: 0, inputs: [], problems: [], timerStart: 0, timerId: null, pen: false,
-    grid: null, gridSel: -1, clock: null, clockTouched: false, clockAnswers: [], res: null,
-    vcells: [], vsels: [], vdirs: []
+    phase: 'ready', cur: 0, problems: [], entries: [], timerStart: 0, timerId: null, pen: false,
+    grid: null, gridSel: -1, clock: null, clockTouched: false, clockAnswers: [], res: null
   };
   function enterKidMode() { S.mode = 'kid'; kid.phase = 'ready'; kid.problems = []; kid.res = null; stopKidTimer(); save(); render(); }
   function enterParentMode() { stopKidTimer(); S.mode = 'parent'; save(); render(); }
@@ -352,10 +376,7 @@
     ensureDaily();
     var seed = S.daily.date + '|' + S.ci + '|' + S.daily.attempt;
     kid.problems = MD.genWorksheet(st.gen, seed, st.p);
-    kid.inputs = kid.problems.map(function () { return ''; });
-    kid.vcells = kid.problems.map(function () { return ['', '', '', '', '']; });
-    kid.vdirs = kid.problems.map(function (p) { return (String((p.ans && p.ans.html) || '').indexOf('.') >= 0) ? 1 : -1; });
-    kid.vsels = kid.problems.map(function (p) { return (String((p.ans && p.ans.html) || '').indexOf('.') >= 0) ? 0 : 4; });
+    kid.entries = kid.problems.map(initEntry);
     kid.cur = 0; kid.phase = 'solve'; kid.pen = false; kid.res = null; kid.clockTouched = false;
     if (isGrid(st)) {
       var rows = kid.problems[0].ans.rows;
@@ -370,93 +391,334 @@
     renderKidSolve();
   }
 
-  // ---------- 세로셈 5칸 고정 격자 ----------
-  function usesVGrid(st, p) {
-    return !!(isVert(st) && p && p.ans && p.ans.k === 'num' && /<span class="blank[^"]*"[^>]*><\/span>/.test(String(p.html)));
+  // ---------- 아이 모드 답 입력 UI (유형별) ----------
+  function isLongDivP(p) { return /class="ldiv"/.test(String((p && p.html) || '')); }
+  function isVertArithP(p) { return /class="vert"/.test(String((p && p.html) || '')); }
+  function countBlanks(html) { var m = String(html).match(/<span class="blank[^"]*"[^>]*><\/span>/g); return m ? m.length : 0; }
+  function koEul(word) {
+    var s = String(word == null ? '' : word); if (!s) return s;
+    var c = s.charCodeAt(s.length - 1);
+    var has = (c >= 0xAC00 && c <= 0xD7A3) ? ((c - 0xAC00) % 28 !== 0) : false;
+    return s + (has ? '을' : '를');
   }
-  function vGridJoined(i) {
-    var c = kid.vcells[i] || [], out = '';
-    for (var j = 0; j < 5; j++) if (c[j]) out += c[j];
-    return out;
+  function uiOf(p) {
+    var ans = (p && p.ans) || {};
+    if (ans.ui && ans.ui.kind === 'boxes') return 'boxes';
+    if (ans.ui && ans.ui.kind === 'fracs') return 'fracs';
+    if (ans.ui && ans.ui.kind === 'vdiv') return 'vdiv';
+    if (ans.k === 'unit') return 'unit';
+    if (ans.k === 'sym') return 'sym';
+    if (isLongDivP(p)) return 'vdiv';
+    if (ans.k === 'num') {
+      if (ans.f && ans.f.d > 1 && /class="(?:fr|mx)"/.test(String(ans.html || ''))) return (ans.f.n >= ans.f.d) ? 'mixed' : 'frac';
+      if (isVertArithP(p)) return 'vgrid';
+    }
+    return 'text';
   }
-  function vGridHTML(i) {
-    var cells = kid.vcells[i] || ['', '', '', '', ''];
-    var sel = (kid.vsels[i] == null) ? 4 : kid.vsels[i];
+  function initEntry(p) {
+    var kind = uiOf(p), ans = (p && p.ans) || {}, ui = ans.ui || {};
+    if (kind === 'boxes') {
+      var n = (ui.n != null) ? ui.n : (ans.parts ? ans.parts.length : countBlanks(p.html));
+      return { ui: 'boxes', vals: new Array(n).fill(''), sel: (ui.start != null ? ui.start : 0), max: ui.max || null, need: ui.need || null, join: ui.join || null };
+    }
+    if (kind === 'frac') return { ui: 'frac', w: '', n: '', d: '', sel: 'n' };
+    if (kind === 'mixed') return { ui: 'mixed', w: '', n: '', d: '', sel: 'w' };
+    if (kind === 'fracs') {
+      var cnt = (ui.n != null) ? ui.n : (ans.parts ? ans.parts.length : 2);
+      var items = []; for (var i = 0; i < cnt; i++) items.push({ n: '', d: '' });
+      return { ui: 'fracs', items: items, sel: 0, part: 'n' };
+    }
+    if (kind === 'vdiv') {
+      return { ui: 'vdiv', q: ['', '', '', '', ''], r: ['', '', '', '', ''], part: 'q', sel: 0, rem: !!(ui.rem != null ? ui.rem : (ans.k === 'rem')) };
+    }
+    if (kind === 'vgrid') {
+      var dec = String(ans.html || '').indexOf('.') >= 0;
+      return { ui: 'vgrid', cells: ['', '', '', '', ''], sel: dec ? 0 : 4, dir: dec ? 1 : -1 };
+    }
+    if (kind === 'unit') return { ui: 'unit', val: '', units: ans.units || [] };
+    if (kind === 'sym') return { ui: 'sym', val: '' };
+    return { ui: 'text', val: '' };
+  }
+  function replaceNthBlank(html, idx, repl) {
+    var i = 0;
+    return String(html).replace(/<span class="blank[^"]*"[^>]*><\/span>/g, function (m) { return (i++ === idx) ? repl : m; });
+  }
+  function replaceAllBlanks(html, fn) {
+    var i = 0;
+    return String(html).replace(/<span class="blank[^"]*"[^>]*><\/span>/g, function (m) { return fn(i++, m); });
+  }
+  function fracWidgetHTML(e) {
+    var w = e.ui === 'mixed' ? '<button type="button" class="kfcell kfw' + (e.sel === 'w' ? ' sel' : '') + (e.w ? '' : ' empty') + '" data-fk="w">' + esc(e.w || '') + '</button>' : '';
+    return '<span class="kfracbox' + (e.ui === 'mixed' ? ' mixed' : '') + '" id="kFrac">' + w +
+      '<span class="kfracf">' +
+      '<button type="button" class="kfcell' + (e.sel === 'n' ? ' sel' : '') + (e.n ? '' : ' empty') + '" data-fk="n">' + esc(e.n || '') + '</button>' +
+      '<i class="kfbar"></i>' +
+      '<button type="button" class="kfcell' + (e.sel === 'd' ? ' sel' : '') + (e.d ? '' : ' empty') + '" data-fk="d">' + esc(e.d || '') + '</button>' +
+      '</span></span>';
+  }
+  function fracsSlotHTML(e, i) {
+    var it = e.items[i], sel = (e.sel === i);
+    return '<span class="kfracslot">' +
+      '<button type="button" class="kfcell' + (sel && e.part === 'n' ? ' sel' : '') + (it.n ? '' : ' empty') + '" data-fi="' + i + '" data-fp="n">' + esc(it.n || '') + '</button>' +
+      '<i class="kfbar"></i>' +
+      '<button type="button" class="kfcell' + (sel && e.part === 'd' ? ' sel' : '') + (it.d ? '' : ' empty') + '" data-fi="' + i + '" data-fp="d">' + esc(it.d || '') + '</button></span>';
+  }
+  function vgridHTML(e) {
     var out = '<span class="vgrid" id="vGrid">';
-    for (var j = 0; j < 5; j++) out += '<button type="button" class="vcell' + (j === sel ? ' sel' : '') + '" data-vcell="' + j + '">' + esc(cells[j] || '') + '</button>';
+    for (var j = 0; j < 5; j++) out += '<button type="button" class="vcell' + (j === e.sel ? ' sel' : '') + '" data-vcell="' + j + '">' + esc(e.cells[j] || '') + '</button>';
     return out + '</span>';
   }
-  function vGridProblemHTML(i) {
-    var p = kid.problems[i];
-    return String(p.html).replace(/<span class="blank[^"]*"[^>]*><\/span>/, vGridHTML(i));
+  function vdivGridHTML(e, part) {
+    var cells = part === 'q' ? e.q : e.r;
+    var out = '<span class="vgrid vdivgrid ' + part + 'grid">';
+    for (var j = 0; j < 5; j++) out += '<button type="button" class="vcell' + (e.part === part && j === e.sel ? ' sel' : '') + '" data-vp="' + part + '" data-vi="' + j + '">' + esc(cells[j] || '') + '</button>';
+    return out + '</span>';
   }
-  function updateVGrid() {
-    var gridEl = document.getElementById('vGrid'); if (!gridEl) return;
-    var i = kid.cur, cells = kid.vcells[i] || [], sel = kid.vsels[i];
-    $$('[data-vcell]', gridEl).forEach(function (b, idx) {
-      b.textContent = cells[idx] || '';
-      b.classList.toggle('sel', idx === sel);
-    });
-    kid.inputs[i] = vGridJoined(i);
-  }
-  function vGridBackspace() {
-    var i = kid.cur, cells = kid.vcells[i], sel = (kid.vsels[i] == null) ? 4 : kid.vsels[i];
-    if (cells[sel]) { cells[sel] = ''; updateVGrid(); return; }
-    for (var j = sel + 1; j < 5; j++) { if (cells[j]) { cells[j] = ''; kid.vsels[i] = j; updateVGrid(); return; } }
-    for (var k = sel - 1; k >= 0; k--) { if (cells[k]) { cells[k] = ''; kid.vsels[i] = k; updateVGrid(); return; } }
-  }
-  function answerTextFor(i) {
-    var st = stepByCi(S.ci), p = kid.problems[i];
-    if (isGrid(st)) return kid.grid;
-    if (isDrawClock(st)) return kid.clockAnswers[i] || { h: kid.clock.h, m: kid.clock.m };
-    if (p && usesVGrid(st, p)) return vGridJoined(i);
-    return kid.inputs[i];
-  }
-  function formatVGridForDisplay(p, raw) {
-    var ansHtml = String((p.ans && p.ans.html) || '').replace(/<[^>]+>/g, '');
-    if (ansHtml.indexOf('.') < 0 || !/^[0-9]+$/.test(raw || '')) return raw;
-    var exp = parseFloat(ansHtml.replace(/[^0-9.]/g, ''));
-    if (!isFinite(exp)) return raw;
-    function tryMatch(s) {
-      for (var cut = 0; cut <= s.length; cut++) {
-        var cand = cut === s.length ? s : s.slice(0, cut) + '.' + s.slice(cut);
-        if (Math.abs(parseFloat(cand) - exp) < 1e-9) return cand;
-      }
-      return null;
-    }
-    return tryMatch(raw) || tryMatch('0' + raw) || raw;
-  }
-  function displayAnswerFor(i) {
-    var st = stepByCi(S.ci), p = kid.problems[i];
-    if (isGrid(st)) return '';
-    if (isDrawClock(st)) { var a = kid.clockAnswers[i]; return a ? (a.h + '시 ' + (a.m ? a.m + '분' : '정각')) : ''; }
-    if (p && usesVGrid(st, p)) return formatVGridForDisplay(p, vGridJoined(i));
-    return kid.inputs[i] || '';
-  }
-  function reviewQHTML(p, val) {
+  function problemHTMLForEntry(p, e) {
     var html = String(p.html);
-    return html.replace(/<span class="blank[^"]*"[^>]*><\/span>/, '<span class="rvblank">' + esc(val || '') + '</span>');
-  }
-  // 세로셈 5칸 격자 채점: 입력된 숫자만 조합해 정답과 비교 (소수 답은 소수점을 뺀 숫자도 같은 수면 정답)
-  function checkVGridAns(p, raw) {
-    if (!raw) return false;
-    if (MD.checkAnswer(p.ans, raw)) return true;
-    var ansHtml = String((p.ans && p.ans.html) || '').replace(/<[^>]+>/g, '');
-    if (ansHtml.indexOf('.') < 0 || !/^[0-9]+$/.test(raw)) return false;
-    var exp = parseFloat(ansHtml.replace(/[^0-9.]/g, ''));
-    if (!isFinite(exp)) return false;
-    function match(s) {
-      for (var cut = 0; cut <= s.length; cut++) {
-        var cand = cut === s.length ? s : s.slice(0, cut) + '.' + s.slice(cut);
-        if (Math.abs(parseFloat(cand) - exp) < 1e-9) return true;
-      }
-      return false;
+    if (e.ui === 'boxes') {
+      return replaceAllBlanks(html, function (i) {
+        var v = e.vals[i] || '';
+        return '<button type="button" class="kblank kbox' + (i === e.sel ? ' sel' : '') + (v ? '' : ' empty') + '" data-bi="' + i + '">' + esc(v) + '</button>';
+      });
     }
-    if (match(raw)) return true;
-    var padded = '0' + raw;
-    return match(padded);
+    if (e.ui === 'frac' || e.ui === 'mixed') return replaceNthBlank(html, 0, fracWidgetHTML(e));
+    if (e.ui === 'fracs') {
+      var k = 0;
+      return html.replace(/<span class="fracslot"><\/span>/g, function () { return fracsSlotHTML(e, k++); });
+    }
+    if (e.ui === 'vgrid') return replaceNthBlank(html, 0, vgridHTML(e));
+    if (e.ui === 'vdiv') {
+      var out = html.replace('<span class="vdivslot"></span>', vdivGridHTML(e, 'q'));
+      if (e.rem) out += '<span class="vremwrap"><span class="vdots">⋯</span>' + vdivGridHTML(e, 'r') + '</span>';
+      return out;
+    }
+    var val = e.val || '';
+    return replaceNthBlank(html, 0, '<span class="blank kblank' + (val ? '' : ' empty') + '" id="kBlank">' + esc(val) + '</span>');
+  }
+  // ---------- 입력값 → 답 문자열 / 표시 / 채점 ----------
+  function numDigitsMatch(str, target) {
+    if (!str || !/^[0-9]+$/.test(str) || !target) return false;
+    for (var cut = 0; cut <= str.length; cut++) {
+      var cand = cut === str.length ? str : (cut === 0 ? '0.' + str : str.slice(0, cut) + '.' + str.slice(cut));
+      var f = MD.parseNum(cand);
+      if (f && f.n === target.n && f.d === target.d) return true;
+    }
+    return false;
+  }
+  function numDigitsFormat(str, target) {
+    if (!str) return '';
+    for (var cut = 0; cut <= str.length; cut++) {
+      var cand = cut === str.length ? str : (cut === 0 ? '0.' + str : str.slice(0, cut) + '.' + str.slice(cut));
+      var f = MD.parseNum(cand);
+      if (f && target && f.n === target.n && f.d === target.d) return cand;
+    }
+    return str;
+  }
+  function entryRaw(p, e) {
+    var ans = (p && p.ans) || {};
+    if (e.ui === 'boxes') {
+      if (ans.k === 'time') return (e.vals[0] || '') + '시 ' + (e.vals[1] || '') + '분';
+      if (e.join === 'concat') return e.vals.join('');
+      return e.vals.join(', ');
+    }
+    if (e.ui === 'frac') return (e.n || '') + '/' + (e.d || '');
+    if (e.ui === 'mixed') {
+      if (e.w) return e.w + ' ' + (e.n || '') + '/' + (e.d || '');
+      return (e.n || '') + '/' + (e.d || '');
+    }
+    if (e.ui === 'fracs') return e.items.map(function (it) { return (it.n || '') + '/' + (it.d || ''); }).join(', ');
+    if (e.ui === 'vdiv') {
+      var q = e.q.join(''), r = e.r.join('');
+      return e.rem ? (q + ' ⋯ ' + r) : q;
+    }
+    if (e.ui === 'vgrid') return e.cells.join('');
+    return e.val || '';
+  }
+  function entryDisplay(p, e) {
+    var ans = (p && p.ans) || {};
+    if (e.ui === 'boxes') {
+      if (ans.k === 'time') return ((e.vals[0] || '') + '시 ' + (e.vals[1] || '') + '분').trim();
+      return e.vals.filter(function (x) { return x !== ''; }).join(', ');
+    }
+    if (e.ui === 'frac') return (e.n || e.d) ? (e.n + '/' + e.d) : '';
+    if (e.ui === 'mixed') {
+      if (!e.w && !e.n && !e.d) return '';
+      return (e.w ? e.w + ' ' : '') + (e.n || '') + '/' + (e.d || '');
+    }
+    if (e.ui === 'fracs') return e.items.map(function (it) { return (it.n || '-') + '/' + (it.d || '-'); }).join(', ');
+    if (e.ui === 'vdiv') {
+      var q = e.q.join(''), r = e.r.join('');
+      var qf = ans.k === 'rem' ? numDigitsFormat(q, ans.q) : numDigitsFormat(q, ans.f);
+      var rf = e.rem ? numDigitsFormat(r, ans.r) : '';
+      return e.rem ? (qf + ' ⋯ ' + rf) : qf;
+    }
+    if (e.ui === 'vgrid') return numDigitsFormat(e.cells.join(''), ans.f) || e.cells.join('');
+    return e.val || '';
+  }
+  function entryAnswerParts(p, e) {
+    var ans = (p && p.ans) || {};
+    if (e.ui === 'boxes') {
+      if (ans.k === 'time') return [e.vals[0] || '—', e.vals[1] || '—'];
+      if (e.join === 'concat') return e.vals.map(function (x) { return x === '' ? '' : x; });
+      return e.vals.map(function (x) { return x === '' ? '—' : x; });
+    }
+    if (e.ui === 'frac') return [(e.n || e.d) ? ((e.n || '?') + '/' + (e.d || '?')) : '—'];
+    if (e.ui === 'mixed') return [(!e.w && !e.n && !e.d) ? '—' : ((e.w ? e.w + ' ' : '') + (e.n || '?') + '/' + (e.d || '?'))];
+    if (e.ui === 'fracs') return e.items.map(function (it) { return (it.n || it.d) ? ((it.n || '?') + '/' + (it.d || '?')) : '—'; });
+    if (e.ui === 'vdiv') return [entryDisplay(p, e) || '—'];
+    if (e.ui === 'vgrid') return [entryDisplay(p, e) || '—'];
+    return [e.val || '—'];
+  }
+  function entryFilled(p, e) {
+    if (e.ui === 'boxes') {
+      if (e.need) return e.need.every(function (idx) { return (e.vals[idx] || '') !== ''; });
+      return e.vals.every(function (x) { return x !== ''; });
+    }
+    if (e.ui === 'frac') return e.n !== '' && e.d !== '';
+    if (e.ui === 'mixed') return e.n !== '' && e.d !== '';
+    if (e.ui === 'fracs') return e.items.every(function (it) { return it.n !== '' && it.d !== ''; });
+    if (e.ui === 'vdiv') return !!e.q.join('') && (!e.rem || !!e.r.join(''));
+    if (e.ui === 'vgrid') return !!e.cells.join('');
+    return (e.val || '').trim() !== '';
+  }
+  function entryCheck(p, e) {
+    var ans = (p && p.ans) || {};
+    if (e.ui === 'vdiv') {
+      var q = e.q.join(''), r = e.r.join('');
+      if (!q) return false;
+      if (e.rem) return !!r && numDigitsMatch(q, ans.q) && numDigitsMatch(r, ans.r);
+      return numDigitsMatch(q, ans.f);
+    }
+    if (e.ui === 'vgrid') {
+      var cells = e.cells.join('');
+      if (!cells) return false;
+      return numDigitsMatch(cells, ans.f);
+    }
+    return MD.checkAnswer(ans, entryRaw(p, e));
+  }
+  function clearEntry(e) {
+    if (e.ui === 'boxes') { e.vals = e.vals.map(function () { return ''; }); e.sel = 0; }
+    else if (e.ui === 'frac' || e.ui === 'mixed') { e.w = ''; e.n = ''; e.d = ''; e.sel = e.ui === 'mixed' ? 'w' : 'n'; }
+    else if (e.ui === 'fracs') { e.items.forEach(function (it) { it.n = ''; it.d = ''; }); e.sel = 0; e.part = 'n'; }
+    else if (e.ui === 'vgrid') { e.cells = ['', '', '', '', '']; e.sel = e.dir > 0 ? 0 : 4; }
+    else if (e.ui === 'vdiv') { e.q = ['', '', '', '', '']; e.r = ['', '', '', '', '']; e.part = 'q'; e.sel = 0; }
+    else e.val = '';
+  }
+  function backEntry(e) {
+    if (e.ui === 'boxes') {
+      var v = e.vals[e.sel] || '';
+      if (v) { e.vals[e.sel] = v.slice(0, -1); return; }
+      for (var j = e.sel - 1; j >= 0; j--) if (e.vals[j]) { e.vals[j] = e.vals[j].slice(0, -1); e.sel = j; return; }
+      return;
+    }
+    if (e.ui === 'frac' || e.ui === 'mixed') {
+      var cur = e[e.sel] || '';
+      if (cur) { e[e.sel] = cur.slice(0, -1); return; }
+      var order = e.ui === 'mixed' ? ['d', 'n', 'w'] : ['d', 'n'];
+      var pos = order.indexOf(e.sel);
+      for (var k = pos + 1; k < order.length; k++) { if (e[order[k]]) { e[order[k]] = e[order[k]].slice(0, -1); e.sel = order[k]; return; } }
+      return;
+    }
+    if (e.ui === 'fracs') {
+      var it = e.items[e.sel]; var c = it[e.part] || '';
+      if (c) { it[e.part] = c.slice(0, -1); return; }
+      if (e.part === 'd') { e.part = 'n'; var c2 = it.n || ''; if (c2) { it.n = c2.slice(0, -1); return; } }
+      if (e.sel > 0) { e.sel--; e.part = 'd'; var pr = e.items[e.sel].d || ''; if (pr) e.items[e.sel].d = pr.slice(0, -1); }
+      return;
+    }
+    if (e.ui === 'vgrid') {
+      if (e.cells[e.sel]) { e.cells[e.sel] = ''; return; }
+      var stp = e.dir > 0 ? 1 : -1;
+      for (var q2 = e.sel + stp; q2 >= 0 && q2 < 5; q2 += stp) { if (e.cells[q2]) { e.cells[q2] = ''; e.sel = q2; return; } }
+      return;
+    }
+    if (e.ui === 'vdiv') {
+      var arr = e.part === 'q' ? e.q : e.r;
+      if (arr[e.sel]) { arr[e.sel] = ''; return; }
+      for (var s = e.sel - 1; s >= 0; s--) { if (arr[s]) { arr[s] = ''; e.sel = s; return; } }
+      if (e.part === 'q' && e.rem) {
+        for (var s2 = 4; s2 >= 0; s2--) if (e.r[s2]) { e.r[s2] = ''; e.part = 'r'; e.sel = s2; return; }
+      }
+      return;
+    }
+    e.val = (e.val || '').slice(0, -1);
+  }
+  function refreshBlank() {
+    var e = kid.entries[kid.cur]; if (!e) return;
+    if (e.ui === 'boxes') {
+      $$('#kProb [data-bi]').forEach(function (b) {
+        var i = +b.getAttribute('data-bi'); var v = e.vals[i] || '';
+        b.textContent = v; b.classList.toggle('sel', i === e.sel); b.classList.toggle('empty', !v);
+      });
+    } else if (e.ui === 'frac' || e.ui === 'mixed') {
+      $$('#kFrac [data-fk]').forEach(function (b) {
+        var k = b.getAttribute('data-fk'); var v = e[k] || '';
+        b.textContent = v; b.classList.toggle('sel', k === e.sel); b.classList.toggle('empty', !v);
+      });
+    } else if (e.ui === 'fracs') {
+      $$('#kProb [data-fi][data-fp]').forEach(function (b) {
+        var i = +b.getAttribute('data-fi'), fp = b.getAttribute('data-fp');
+        var v = e.items[i][fp] || '';
+        b.textContent = v; b.classList.toggle('sel', e.sel === i && e.part === fp); b.classList.toggle('empty', !v);
+      });
+    } else if (e.ui === 'vgrid') {
+      var g = document.getElementById('vGrid');
+      if (g) $$('[data-vcell]', g).forEach(function (b, idx) { b.textContent = e.cells[idx] || ''; b.classList.toggle('sel', idx === e.sel); });
+    } else if (e.ui === 'vdiv') {
+      $$('#kProb [data-vp]').forEach(function (b) {
+        var vp = b.getAttribute('data-vp'), vi = +b.getAttribute('data-vi');
+        var arr = vp === 'q' ? e.q : e.r;
+        b.textContent = arr[vi] || ''; b.classList.toggle('sel', e.part === vp && e.sel === vi);
+      });
+    } else {
+      var b0 = document.getElementById('kBlank');
+      if (b0) { var val = e.val || ''; b0.textContent = val; b0.classList.toggle('empty', !val); }
+    }
+  }
+  function shakeEl(el) { if (!el) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+
+  function padHTMLFor(st, p, e) {
+    var ans = (p && p.ans) || {};
+    var out = '';
+    if (e.ui === 'sym') {
+      out += '<div class="kextra"><span class="ph">알맞은 기호를 고르세요</span></div>';
+      out += '<div class="kclears"><button type="button" data-key="clear">지우기</button></div>';
+      out += '<div class="kkeys ksym">' +
+        '<button type="button" data-key="<">＜</button><button type="button" data-key=">">＞</button><button type="button" data-key="=">＝</button>' +
+        '<button type="button" class="ok symok" data-key="ok">확인 ↵</button></div>';
+      return out;
+    }
+    var extraHTML = '';
+    if (e.ui === 'unit') {
+      extraHTML = e.units.map(function (u) { return '<button type="button" data-x="u:' + esc(u) + '">' + esc(u) + '</button>'; }).join('');
+    } else if (e.ui === 'text') {
+      var extra = (st.grade <= 2 && ans.k === 'num') ? [] : MD.extraKeys(ans);
+      extraHTML = extra.length ? extra.map(function (k) { return '<button type="button" data-x="' + esc(k) + '">' + (k === ' ' ? '␣' : esc(k)) + '</button>'; }).join('') : '<span class="ph">' + (st.grade <= 2 && ans.k === 'num' ? '숫자만 입력하세요' : esc(MD.placeholderFor(ans))) + '</span>';
+    } else {
+      var msgs = { boxes: '빈칸을 눌러 차례로 숫자를 쓰세요', frac: '위(분자)·아래(분모) 칸에 숫자만', mixed: '자연수·분자·분모 칸에 숫자만', fracs: '각 분수의 위·아래 칸에 숫자만', vgrid: '칸을 눌러 자리를 고르고 숫자 입력', vdiv: '몫 칸(과 ⋯ 나머지 칸)에 숫자 입력' };
+      extraHTML = '<span class="ph">' + (msgs[e.ui] || '') + '</span>';
+    }
+    var clears = '<div class="kclears"><button type="button" data-key="back">⌫ 하나 지우기</button><button type="button" data-key="clear" class="clearall">전체 지우기</button></div>';
+    var keys = '';
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) { keys += '<button type="button" data-key="' + n + '">' + n + '</button>'; });
+    keys += '<button type="button" data-key="0" style="grid-column:1 / span 2">0</button><button type="button" class="ok" data-key="ok">확인 ↵</button>';
+    return '<div class="kextra" id="kExtra">' + extraHTML + '</div>' + clears + '<div class="kkeys">' + keys + '</div>';
+  }
+  function hintFor(st, p, e) {
+    var ans = (p && p.ans) || {};
+    if (e.ui === 'unit') return '숫자를 넣고 단위 버튼도 눌러 단위까지 쓰세요';
+    if (e.ui === 'boxes') return '빈칸을 눌러 고른 뒤 숫자 키패드로 입력하세요';
+    if (e.ui === 'frac') return '칸을 눌러 분자·분모를 숫자로만 입력하세요';
+    if (e.ui === 'mixed') return '자연수·분자·분모 칸을 눌러 숫자로만 입력하세요';
+    if (e.ui === 'fracs') return '분수마다 위(분자)·아래(분모) 칸에 숫자만 입력하세요';
+    if (e.ui === 'sym') return '<, >, = 중 알맞은 기호를 고르세요';
+    if (e.ui === 'vgrid') { var vDec = String(ans.html || '').indexOf('.') >= 0; return vDec ? '소수점은 빼고 숫자만 · 왼쪽 칸부터 입력' : '일의 자리 칸부터 입력 · 칸을 눌러 자리 바꾸기'; }
+    if (e.ui === 'vdiv') return e.rem ? '몫 칸과 ⋯ 뒤 나머지 칸을 숫자로 입력' : '몫 칸을 눌러 숫자를 입력 (소수점은 빼고 숫자만)';
+    return MD.placeholderFor(ans);
   }
 
+  // ---------- 아이 모드 문제 화면 ----------
   function kidHeaderHTML(resMs) {
     var st = stepByCi(S.ci), best = S.records[stageKey()];
     var res = S.daily.results, att = S.daily.attempt;
@@ -488,7 +750,6 @@
     var kp = $('#btnKidPick'); if (kp) kp.addEventListener('click', openPickerSheet);
   }
   function stageKey() { var st = stepByCi(S.ci); return st.grade + ':' + st.sem + ':' + st.ch + ':' + st.no; }
-
   function renderKidReady() {
     var st = stepByCi(S.ci), att = S.daily.attempt;
     var gridNote = isGrid(st) ? '100칸 표가 나오고' : '1번 문제가 나오고';
@@ -505,69 +766,74 @@
     $('#btnStart').addEventListener('click', function () { startAttempt(); });
     var rp = $('#btnReadyPick'); if (rp) rp.addEventListener('click', openPickerSheet);
   }
-
-  function kidProblemHTML(p, val) {
-    var html = String(p.html);
-    var first = true;
-    return html.replace(/<span class="blank([^"]*)"([^>]*)><\/span>/g, function (m, extra, attrs) {
-      if (!first) return m;
-      first = false;
-      return '<span class="blank kblank' + extra + (val ? '' : ' empty') + '" id="kBlank"' + attrs + '>' + esc(val || '') + '</span>';
-    });
-  }
-
-  function renderKidSolve() {
-    var st = stepByCi(S.ci), p = kid.problems[kid.cur];
-    if (isGrid(st)) return renderKidGrid();
-    var vg = usesVGrid(st, p);
-    var vDec = vg && String((p.ans && p.ans.html) || '').indexOf('.') >= 0;
-    var val = kid.inputs[kid.cur];
-    var extra = (st.grade <= 2 && p.ans.k === 'num') ? [] : MD.extraKeys(p.ans);
-    if (vg) extra = [];
-    var extraHTML = extra.length ? extra.map(function (k) { return '<button type="button" data-x="' + esc(k) + '">' + (k === ' ' ? '␣' : esc(k)) + '</button>'; }).join('') : '<span class="ph">' + (vg ? (vDec ? '소수점은 빼고 숫자만 · 왼쪽 칸부터' : '자리 칸에 한 숫자씩 · 일의 자리부터') : '숫자만 입력하면 돼요') + '</span>';
+  function kidProgressListHTML() {
     var list = '';
     for (var i = 0; i < 10; i++) {
       var cls = i < kid.cur ? 'done' : (i === kid.cur ? 'cur' : '');
       var txt = i < kid.cur ? '완료' : (i === kid.cur ? '푸는 중' : '');
       list += '<div class="kli ' + cls + '"><span class="n">' + (i + 1) + '</span><span class="t">' + (i + 1) + '번 ' + txt + '</span></div>';
     }
-    var keys = '';
-    [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) { keys += '<button type="button" data-key="' + n + '">' + n + '</button>'; });
-    if (isDrawClock(st)) {
-      keys += '<button type="button" data-key="ok" class="ok" style="grid-column:1/-1;grid-row:4">확인 ↵</button>';
-    } else {
-      keys += '<button type="button" data-key="0" style="grid-column:1 / span 2">0</button><button type="button" class="ok" data-key="ok">확인 ↵</button>';
-    }
-    var center;
-    if (isDrawClock(st)) {
-      center = '<div class="clockplay" id="clockPlay">' +
-        '<div class="ctarget">' + esc(p.ans.html) + '을 시계에 그려 보세요</div>' +
-        clockPlaySvg(kid.clock.h, kid.clock.m) +
-        '<div class="ctime" id="clockTime">' + kid.clock.h + '시 ' + (kid.clock.m ? kid.clock.m + '분' : '정각') + '</div>' +
-        '<div class="ctip">시계를 눌러 시침(파랑)·분침(빨강)을 맞춰 보세요</div></div>';
-    } else if (vg) {
-      center = '<div class="kprob" id="kProb">' + vGridProblemHTML(kid.cur) + '<span class="vsub">칸을 눌러 자리를 고르고, 숫자 키패드로 한 자리씩 입력하세요</span></div>';
-    } else {
-      center = '<div class="kprob" id="kProb">' + kidProblemHTML(p, val) + '</div>';
-    }
-    var khint = isDrawClock(st) ? '시각을 시계에 그려 보세요' : (vg ? (vDec ? '소수점은 빼고 숫자만 · 왼쪽 칸부터 입력' : '일의 자리 칸부터 입력 · 칸을 눌러 자리 바꾸기') : MD.placeholderFor(p.ans));
+    return list;
+  }
+  function kidSideHTML() {
+    var st = stepByCi(S.ci);
+    return '<aside class="kpanel kprog"><h4>문제 진행 <em>' + kid.cur + ' / 10 풀었어</em></h4><div class="klist">' + kidProgressListHTML() + '</div>' +
+      '<div class="krule"><b>하루 최대 3차!</b> 10문제를 다 맞히면 그날 연산 끝! 🎉<br>틀리면 오답을 함께 점검하고 새 10문제로 다시 도전해요.<br>3차는 마지막 도전이에요.</div></aside>' +
+      '<div class="kprob-top" style="display:none"></div>';
+  }
+  function kidActionsHTML() {
+    return '<div class="kactions"><button class="kbtn' + (kid.pen ? ' on' : '') + '" id="btnPen">✏️ 펜 메모' + (kid.pen ? ' 켜짐' : '') + '</button><button class="kbtn" id="btnPenClear"' + (kid.pen ? '' : ' hidden') + '>🧽 지우기</button><span class="sp"></span><button class="kbtn" id="btnRestart">↻ 이번 도전 처음부터</button></div>';
+  }
+  function renderKidSolve() {
+    var st = stepByCi(S.ci), p = kid.problems[kid.cur], e = kid.entries[kid.cur];
+    if (isGrid(st)) return renderKidGrid();
+    if (isDrawClock(st)) return renderKidDrawClock();
+    var kind = e.ui;
+    var plainLen = String(p.html).replace(/<[^>]+>/g, '').length;
+    var lenCls = plainLen > 46 ? ' kprob-sm' : (plainLen > 24 ? ' kprob-md' : '');
+    var center = '<div class="kprob kprob-' + kind + lenCls + '" id="kProb">' + problemHTMLForEntry(p, e) + '</div>';
     $('#screenKid').innerHTML = kidHeaderHTML() +
       '<div class="kbody">' +
-      '<aside class="kpanel kprog"><h4>문제 진행 <em>' + kid.cur + ' / 10 풀었어</em></h4><div class="klist">' + list + '</div>' +
+      '<aside class="kpanel kprog"><h4>문제 진행 <em>' + kid.cur + ' / 10 풀었어</em></h4><div class="klist">' + kidProgressListHTML() + '</div>' +
       '<div class="krule"><b>하루 최대 3차!</b> 10문제를 다 맞히면 그날 연산 끝! 🎉<br>틀리면 오답을 함께 점검하고 새 10문제로 다시 도전해요.<br>3차는 마지막 도전이에요.</div></aside>' +
       '<main class="kpanel kmain">' +
       '<div class="kprob-top"><span class="no">' + (kid.cur + 1) + '번</span><span>' + st.grade + '학년 · ' + esc(st.title) + '</span><span class="sp"></span><span>' + S.daily.attempt + '차 도전</span></div>' +
       '<div class="kins">' + esc(st.ins) + '</div>' +
       '<div class="kprobwrap" id="kProbWrap">' + center + '<canvas id="penCanvas" class="kpen' + (kid.pen ? ' on' : '') + '"></canvas></div>' +
       '<div class="kprogressbar"><i style="width:' + (kid.cur / 10 * 100) + '%"></i></div>' +
-      '<div class="kactions"><button class="kbtn' + (kid.pen ? ' on' : '') + '" id="btnPen">✏️ 펜 메모' + (kid.pen ? ' 켜짐' : '') + '</button><button class="kbtn" id="btnPenClear"' + (kid.pen ? '' : ' hidden') + '>🧽 지우기</button><span class="sp"></span><button class="kbtn" id="btnRestart">↻ 이번 도전 처음부터</button></div>' +
+      kidActionsHTML() +
       '</main>' +
-      '<aside class="kpanel kpad"><div class="kextra" id="kExtra">' + (isDrawClock(st) ? '<button type="button" data-x="hup">시침 +</button><button type="button" data-x="mup">분침 +5분</button>' : extraHTML) + '</div>' +
-      (isDrawClock(st) ? '' : '<div class="kclears"><button type="button" data-key="back">⌫ 하나 지우기</button><button type="button" data-key="clear" class="clearall">전체 지우기</button></div>') +
-      '<div class="kkeys">' + keys + '</div><div class="khint" id="kHint">' + esc(khint) + '</div></aside>' +
+      '<aside class="kpanel kpad">' + padHTMLFor(st, p, e) + '<div class="khint" id="kHint">' + esc(hintFor(st, p, e)) + '</div></aside>' +
       '</div>';
     bindKidSolve();
-    if (isDrawClock(st)) initClockPlay();
+    tickTimer();
+  }
+  function renderKidDrawClock() {
+    var st = stepByCi(S.ci), p = kid.problems[kid.cur];
+    var step = st.p.gran === 'half' ? 30 : st.p.gran === '5' ? 5 : 1;
+    var center = '<div class="clockplay" id="clockPlay">' +
+      '<div class="ctarget">' + esc(koEul(p.ans.html)) + ' 시계에 그려 보세요</div>' +
+      clockPlaySvg(kid.clock.h, kid.clock.m) +
+      '<div class="ctip">시계를 누르거나 오른쪽 버튼으로 시침(파랑)·분침(빨강)을 맞춰 보세요</div></div>';
+    $('#screenKid').innerHTML = kidHeaderHTML() +
+      '<div class="kbody">' +
+      '<aside class="kpanel kprog"><h4>문제 진행 <em>' + kid.cur + ' / 10 풀었어</em></h4><div class="klist">' + kidProgressListHTML() + '</div>' +
+      '<div class="krule"><b>하루 최대 3차!</b> 10문제를 다 맞히면 그날 연산 끝! 🎉<br>틀리면 오답을 함께 점검하고 새 10문제로 다시 도전해요.<br>3차는 마지막 도전이에요.</div></aside>' +
+      '<main class="kpanel kmain">' +
+      '<div class="kprob-top"><span class="no">' + (kid.cur + 1) + '번</span><span>' + st.grade + '학년 · ' + esc(st.title) + '</span><span class="sp"></span><span>' + S.daily.attempt + '차 도전</span></div>' +
+      '<div class="kins">' + esc(st.ins) + '</div>' +
+      '<div class="kprobwrap" id="kProbWrap">' + center + '<canvas id="penCanvas" class="kpen' + (kid.pen ? ' on' : '') + '"></canvas></div>' +
+      '<div class="kprogressbar"><i style="width:' + (kid.cur / 10 * 100) + '%"></i></div>' +
+      kidActionsHTML() +
+      '</main>' +
+      '<aside class="kpanel kpad"><div class="kextra clockextra" id="kExtra">' +
+      '<button type="button" data-x="hdown">시침 −</button><button type="button" data-x="hup">시침 +</button>' +
+      '<button type="button" data-x="mdown">분침 −' + step + '분</button><button type="button" data-x="mup">분침 +' + step + '분</button></div>' +
+      '<div class="kkeys kclock"><button type="button" class="ok clockok" data-key="ok">확인 ↵</button></div>' +
+      '<div class="khint" id="kHint">시각을 시계에 그려 보세요</div></aside>' +
+      '</div>';
+    bindKidSolve();
+    initClockPlay();
     tickTimer();
   }
 
@@ -575,91 +841,125 @@
     bindKidHeader();
     $$('#screenKid .kkeys button, #screenKid .kclears button').forEach(function (b) { b.addEventListener('click', function () { kidPress(b.getAttribute('data-key')); }); });
     $$('#kExtra button').forEach(function (b) { b.addEventListener('click', function () { kidPress(b.getAttribute('data-x')); }); });
-    $$('#vGrid [data-vcell]').forEach(function (b) { b.addEventListener('click', function () {
-      var idx = +b.getAttribute('data-vcell');
-      kid.vsels[kid.cur] = idx;
-      kid.vdirs[kid.cur] = idx < 4 ? 1 : -1;
-      updateVGrid();
-    }); });
+    $$('#kProb [data-bi]').forEach(function (b) {
+      b.addEventListener('click', function () { var e = kid.entries[kid.cur]; if (e && e.ui === 'boxes') { e.sel = +b.getAttribute('data-bi'); refreshBlank(); } });
+    });
+    $$('#kFrac [data-fk]').forEach(function (b) {
+      b.addEventListener('click', function () { var e = kid.entries[kid.cur]; if (e && (e.ui === 'frac' || e.ui === 'mixed')) { e.sel = b.getAttribute('data-fk'); refreshBlank(); } });
+    });
+    $$('#kProb [data-fi][data-fp]').forEach(function (b) {
+      b.addEventListener('click', function () { var e = kid.entries[kid.cur]; if (e && e.ui === 'fracs') { e.sel = +b.getAttribute('data-fi'); e.part = b.getAttribute('data-fp'); refreshBlank(); } });
+    });
+    $$('#vGrid [data-vcell]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var e = kid.entries[kid.cur]; if (!e || e.ui !== 'vgrid') return;
+        var idx = +b.getAttribute('data-vcell'); e.sel = idx; e.dir = idx < 4 ? 1 : -1; refreshBlank();
+      });
+    });
+    $$('#kProb [data-vp]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var e = kid.entries[kid.cur]; if (!e || e.ui !== 'vdiv') return;
+        e.part = b.getAttribute('data-vp'); e.sel = +b.getAttribute('data-vi'); refreshBlank();
+      });
+    });
     var bp = $('#btnPen'); if (bp) bp.addEventListener('click', function () { kid.pen = !kid.pen; renderKidSolve(); });
     var bc = $('#btnPenClear'); if (bc) bc.addEventListener('click', clearPen);
     var br = $('#btnRestart'); if (br) br.addEventListener('click', function () {
-      kid.inputs = kid.inputs.map(function () { return ''; });
-      kid.vcells = kid.inputs.map(function () { return ['', '', '', '', '']; });
-      kid.vdirs = kid.problems.map(function (p) { return (String((p.ans && p.ans.html) || '').indexOf('.') >= 0) ? 1 : -1; });
-      kid.vsels = kid.problems.map(function (p) { return (String((p.ans && p.ans.html) || '').indexOf('.') >= 0) ? 0 : 4; });
+      kid.entries = kid.problems.map(initEntry);
       kid.cur = 0; kid.pen = false;
       if (isDrawClock(stepByCi(S.ci))) { kid.clock = { h: 12, m: 0 }; kid.clockTouched = false; kid.clockAnswers = []; }
       renderKidSolve(); showToast('이번 도전을 처음부터 다시 해요 (시간은 계속 가요)');
     });
     initPen();
   }
-  function updateKidBlank() {
-    var b = document.getElementById('kBlank'); if (!b) return;
-    var v = kid.inputs[kid.cur] || '';
-    b.textContent = v; b.classList.toggle('empty', !v);
-  }
   function kidPress(key) {
     if (kid.phase !== 'solve') return;
-    var st = stepByCi(S.ci), p = kid.problems[kid.cur];
+    var st = stepByCi(S.ci), p = kid.problems[kid.cur], e = kid.entries[kid.cur];
     if (isDrawClock(st)) {
+      var step = st.p.gran === 'half' ? 30 : st.p.gran === '5' ? 5 : 1;
       if (key === 'hup') { kid.clock.h = kid.clock.h % 12 + 1; kid.clockTouched = true; redrawClock(); return; }
-      if (key === 'mup') { kid.clock.m = (kid.clock.m + 5) % 60; kid.clockTouched = true; redrawClock(); return; }
+      if (key === 'hdown') { kid.clock.h = (kid.clock.h + 10) % 12 + 1; kid.clockTouched = true; redrawClock(); return; }
+      if (key === 'mup') { kid.clock.m = (kid.clock.m + step) % 60; kid.clockTouched = true; redrawClock(); return; }
+      if (key === 'mdown') { kid.clock.m = (kid.clock.m - step + 60) % 60; kid.clockTouched = true; redrawClock(); return; }
       if (key === 'ok') { kidConfirm(); return; }
       return;
     }
-    if (usesVGrid(st, p)) {
-      if (key === 'ok') { kidConfirm(); return; }
-      if (key === 'clear') {
-        var dft = (String((p.ans && p.ans.html) || '').indexOf('.') >= 0) ? 0 : 4;
-        kid.vcells[kid.cur] = ['', '', '', '', ''];
-        kid.vsels[kid.cur] = dft;
-        kid.vdirs[kid.cur] = dft === 0 ? 1 : -1;
-        updateVGrid(); return;
-      }
-      if (key === 'back') { vGridBackspace(); return; }
-      if (/^[0-9]$/.test(key)) {
-        var cells = kid.vcells[kid.cur];
-        var sel = (kid.vsels[kid.cur] == null) ? 4 : kid.vsels[kid.cur];
-        cells[sel] = key;
-        var dir = (kid.vdirs[kid.cur] == null) ? -1 : kid.vdirs[kid.cur];
-        if (dir > 0) { if (sel < 4) kid.vsels[kid.cur] = sel + 1; }
-        else { if (sel > 0) kid.vsels[kid.cur] = sel - 1; }
-        updateVGrid(); return;
-      }
-      return;
-    }
-    var curVal = kid.inputs[kid.cur];
-    if (key === 'back') { kid.inputs[kid.cur] = curVal.slice(0, -1); updateKidBlank(); return; }
-    if (key === 'clear') { kid.inputs[kid.cur] = ''; updateKidBlank(); return; }
     if (key === 'ok') { kidConfirm(); return; }
-    if (kid.inputs[kid.cur].length >= 30) return;
-    kid.inputs[kid.cur] = curVal + key; updateKidBlank();
+    if (key && key.indexOf('u:') === 0) {
+      if (e.ui !== 'unit') return;
+      var u = key.slice(2);
+      if (!e.val || !/[0-9]$/.test(e.val)) { showToast('숫자를 먼저 쓰고 단위를 눌러 주세요'); return; }
+      e.val = e.val + u; refreshBlank(); return;
+    }
+    if (key === 'clear') { clearEntry(e); refreshBlank(); return; }
+    if (key === 'back') { backEntry(e); refreshBlank(); return; }
+    if (e.ui === 'sym') {
+      if (key === '<' || key === '>' || key === '=') { e.val = key; refreshBlank(); }
+      return;
+    }
+    if (!/^[0-9]$/.test(key)) {
+      if (e.ui === 'text' && key) {
+        if (e.val.length >= 40) return;
+        e.val = (e.val || '') + (key === '␣' ? ' ' : key); refreshBlank();
+      }
+      return;
+    }
+    if (e.ui === 'boxes') {
+      var v = e.vals[e.sel] || '';
+      var mx = (e.max && e.max[e.sel] != null) ? e.max[e.sel] : 3;
+      if (v.length >= mx) return;
+      e.vals[e.sel] = v + key; refreshBlank(); return;
+    }
+    if (e.ui === 'frac' || e.ui === 'mixed') {
+      if (e.sel === 'w' && e.ui !== 'mixed') return;
+      var fv = e[e.sel] || '';
+      if (fv.length >= 3) return;
+      e[e.sel] = fv + key; refreshBlank(); return;
+    }
+    if (e.ui === 'fracs') {
+      var it = e.items[e.sel]; var pv = it[e.part] || '';
+      if (pv.length >= 3) return;
+      it[e.part] = pv + key; refreshBlank(); return;
+    }
+    if (e.ui === 'vgrid') {
+      e.cells[e.sel] = key;
+      if (e.dir > 0) { if (e.sel < 4) e.sel++; } else { if (e.sel > 0) e.sel--; }
+      refreshBlank(); return;
+    }
+    if (e.ui === 'vdiv') {
+      var arr = e.part === 'q' ? e.q : e.r;
+      arr[e.sel] = key;
+      if (e.sel < 4) e.sel++;
+      refreshBlank(); return;
+    }
+    if (e.ui === 'unit') {
+      if (e.val.length >= 30) return;
+      if (e.val && !/[0-9]$/.test(e.val)) e.val += ' ';
+      e.val += key; refreshBlank(); return;
+    }
+    if (e.val.length >= 40) return;
+    e.val = (e.val || '') + key; refreshBlank();
   }
   function kidConfirm() {
-    var st = stepByCi(S.ci), p = kid.problems[kid.cur];
+    var st = stepByCi(S.ci), p = kid.problems[kid.cur], e = kid.entries[kid.cur];
     if (isDrawClock(st)) {
       if (!kid.clockTouched) { showToast('시계를 눌러 시각을 먼저 맞춰 보세요'); return; }
       kid.clockAnswers[kid.cur] = { h: kid.clock.h, m: kid.clock.m };
       if (kid.cur >= 9) { finishAttempt(); return; }
       kid.cur++; kid.clockTouched = false; kid.clock = { h: 12, m: 0 }; renderKidSolve(); return;
     }
-    if (usesVGrid(st, p)) {
-      var joined = vGridJoined(kid.cur);
-      if (!joined) {
-        var vg = document.getElementById('vGrid');
-        if (vg) { vg.classList.remove('shake'); void vg.offsetWidth; vg.classList.add('shake'); }
-        return;
+    if (!entryFilled(p, e)) {
+      var target = null;
+      if (e.ui === 'boxes') {
+        for (var i = 0; i < e.vals.length; i++) {
+          var req = e.need ? e.need.indexOf(i) >= 0 : true;
+          if (req && !e.vals[i]) { target = $('#kProb [data-bi="' + i + '"]'); break; }
+        }
       }
-      kid.inputs[kid.cur] = joined;
-      if (kid.cur >= 9) { finishAttempt(); return; }
-      kid.cur++;
-      if (kid.vsels[kid.cur] == null) kid.vsels[kid.cur] = (String((p.ans && p.ans.html) || '').indexOf('.') >= 0) ? 0 : 4;
-      if (kid.vdirs[kid.cur] == null) kid.vdirs[kid.cur] = (String((p.ans && p.ans.html) || '').indexOf('.') >= 0) ? 1 : -1;
-      renderKidSolve(); return;
+      if (!target) target = $('#kFrac') || $('#vGrid') || document.getElementById('kBlank') || $('#kProb');
+      shakeEl(target);
+      return;
     }
-    var v = (kid.inputs[kid.cur] || '').trim();
-    if (!v) { var b = document.getElementById('kBlank'); if (b) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); } return; }
     if (kid.cur >= 9) { finishAttempt(); return; }
     kid.cur++; renderKidSolve();
   }
@@ -683,7 +983,7 @@
 
   // ---------- 인터랙티브 시계 ----------
   function clockPlaySvg(h, m) {
-    var cx = 150, cy = 150, R = 132;
+    var cx = 150, cy = 150;
     var s = '<svg id="clockSvg" viewBox="0 0 300 300" width="300" height="300">';
     s += '<circle cx="150" cy="150" r="132" fill="#fff" stroke="#2B4067" stroke-width="5"/>';
     for (var i = 0; i < 60; i++) {
@@ -704,7 +1004,7 @@
     return s;
   }
   function redrawClock() {
-    var st = stepByCi(S.ci), h = kid.clock.h, m = kid.clock.m;
+    var h = kid.clock.h, m = kid.clock.m;
     var ha = ((h % 12) + m / 60) * Math.PI / 6, ma = m * Math.PI / 30;
     var cx = 150, cy = 150;
     var hh = document.getElementById('hourHand'), mh = document.getElementById('minHand');
@@ -713,8 +1013,6 @@
     if (mh) { mh.setAttribute('x2', (cx + 100 * Math.sin(ma)).toFixed(1)); mh.setAttribute('y2', (cy - 100 * Math.cos(ma)).toFixed(1)); }
     if (hk) { hk.setAttribute('cx', (cx + 62 * Math.sin(ha)).toFixed(1)); hk.setAttribute('cy', (cy - 62 * Math.cos(ha)).toFixed(1)); }
     if (mk) { mk.setAttribute('cx', (cx + 100 * Math.sin(ma)).toFixed(1)); mk.setAttribute('cy', (cy - 100 * Math.cos(ma)).toFixed(1)); }
-    var t = document.getElementById('clockTime');
-    if (t) t.textContent = h + '시 ' + (m ? m + '분' : '정각');
   }
   function initClockPlay() {
     var svg = document.getElementById('clockSvg'); if (!svg) return;
@@ -816,10 +1114,33 @@
 
   // ---------- 채점 ----------
   function attemptTotal() { return isGrid(stepByCi(S.ci)) ? 100 : 10; }
-  function collectAnswer(i) {
-    var st = stepByCi(S.ci);
-    if (isGrid(st)) return kid.grid;
-    return answerTextFor(i);
+  function reviewQHTML(p, parts) {
+    var arr = Array.isArray(parts) ? parts : [parts];
+    var ans = p.ans || {};
+    if (ans.ui && ans.ui.kind === 'fracs') {
+      var j = 0;
+      return String(p.html).replace(/<span class="fracslot"><\/span>/g, function () {
+        var v = arr[j++]; return '<span class="rvblank fracv">' + esc(v == null ? '—' : v) + '</span>';
+      });
+    }
+    if (ans.ui && ans.ui.kind === 'vdiv') {
+      return String(p.html).replace('<span class="vdivslot"></span>', '<span class="rvblank">' + esc(arr[0] || '—') + '</span>');
+    }
+    var i = 0;
+    return String(p.html).replace(/<span class="blank[^"]*"[^>]*><\/span>/g, function () {
+      var v = arr[i++]; return '<span class="rvblank">' + esc(v == null ? '—' : v) + '</span>';
+    });
+  }
+  function gridInfoOf(p) {
+    var h = String((p && p.html) || '');
+    var opM = h.match(/<th class="corner">([^<]*)<\/th>/);
+    var thead = h.match(/<thead>([\s\S]*?)<\/thead>/);
+    var cols = [];
+    if (thead) { var re = /<th>([^<]*)<\/th>/g, m; while ((m = re.exec(thead[1]))) cols.push(m[1]); }
+    var rbody = h.match(/<tbody>([\s\S]*?)<\/tbody>/);
+    var rws = [];
+    if (rbody) { var re2 = /<tr><th>([^<]*)<\/th>/g, m2; while ((m2 = re2.exec(rbody[1]))) rws.push(m2[1]); }
+    return { op: opM ? opM[1] : '', cols: cols, rows: rws };
   }
   function finishAttempt() {
     var st = stepByCi(S.ci);
@@ -830,30 +1151,47 @@
     stopKidTimer();
     var ms = Math.round(performance.now() - kid.timerStart);
     var probs = kid.problems;
-    var marks = [], wrongCells = [];
+    var marks = [], wrongCells = [], gridInfo = null;
     if (isGrid(st)) {
       var rows = probs[0].ans.rows, okAll = true;
       for (var r = 0; r < rows.length; r++) for (var c = 0; c < rows[r].length; c++) {
         if (kid.grid[r][c] === '' || Number(kid.grid[r][c]) !== rows[r][c]) { okAll = false; wrongCells.push([r, c, kid.grid[r][c], rows[r][c]]); }
       }
       marks = [okAll];
-    } else {
+      gridInfo = gridInfoOf(probs[0]);
+    } else if (isDrawClock(st)) {
       marks = probs.map(function (p, i) {
-        if (usesVGrid(st, p)) return checkVGridAns(p, collectAnswer(i));
-        return MD.checkAnswer(p.ans, collectAnswer(i));
+        var ca = kid.clockAnswers[i] || { h: kid.clock.h, m: kid.clock.m };
+        return MD.checkAnswer(p.ans, ca);
       });
+    } else {
+      marks = probs.map(function (p, i) { return entryCheck(p, kid.entries[i]); });
     }
     var correct = isGrid(st) ? (100 - wrongCells.length) : marks.filter(Boolean).length;
     var total = attemptTotal();
     var wrong = [], items = [];
-    if (!isGrid(st)) {
+    if (!isGrid(st) && isDrawClock(st)) {
       probs.forEach(function (p, i) {
-        var my = displayAnswerFor(i);
-        if (!marks[i]) wrong.push({ i: i, my: my, ans: p.ans.html, html: reviewQHTML(p, my), fixed: false });
-        items.push({ i: i, my: my, ans: p.ans.html, html: reviewQHTML(p, my), ok: !!marks[i], fixed: false });
+        var ca = kid.clockAnswers[i];
+        var my = ca ? (ca.h + '시 ' + (ca.m ? ca.m + '분' : '정각')) : '';
+        if (!marks[i]) wrong.push({ i: i, my: my, ans: p.ans.html, html: p.html, parts: [my], fixed: false });
+        items.push({ i: i, my: my, ans: p.ans.html, html: p.html, parts: [my], ok: !!marks[i], fixed: false });
+      });
+    } else if (!isGrid(st)) {
+      probs.forEach(function (p, i) {
+        var e = kid.entries[i];
+        var my = entryDisplay(p, e);
+        var parts = entryAnswerParts(p, e);
+        var qhtml = reviewQHTML(p, parts);
+        if (!marks[i]) wrong.push({ i: i, my: my, ans: p.ans.html, html: qhtml, parts: parts, fixed: false });
+        items.push({ i: i, my: my, ans: p.ans.html, html: qhtml, parts: parts, ok: !!marks[i], fixed: false });
       });
     }
     var res = { attempt: S.daily.attempt, ok: correct === total, correct: correct, total: total, ms: ms, wrong: wrong, items: items, wrongCells: wrongCells, newRecord: false, prevBest: null, fixed: false };
+    if (isGrid(st)) {
+      res.gridInfo = gridInfo;
+      res.gridVals = kid.grid.map(function (row) { return row.slice(); });
+    }
     var best = S.records[stageKey()];
     res.prevBest = best ? best.ms : null;
     if (res.ok) {
@@ -995,15 +1333,21 @@
   }
   function resumeCount(res) { return (res.wrong || []).filter(function (w) { return !w.fixed; }).length; }
   function gridReviewHTML(res) {
-    var st = stepByCi(S.ci), p = kid.problems[0];
-    if (!p) return '';
-    var rows = p.ans.rows, bad = {};
+    var p = kid.problems[0];
+    var info = res.gridInfo || (p ? gridInfoOf(p) : null);
+    if (!info) return '';
+    var bad = {};
     (res.wrongCells || []).forEach(function (w) { bad[w[0] + ':' + w[1]] = 1; });
-    var html = '<table><tbody>';
-    for (var r = 0; r < rows.length; r++) {
-      html += '<tr>';
-      for (var c = 0; c < rows[r].length; c++) {
-        html += '<td><button class="' + (bad[r + ':' + c] ? 'bad' : 'good') + '">' + (kid.grid && kid.grid[r] ? (kid.grid[r][c] || '—') : '—') + '</button></td>';
+    var vals = res.gridVals || kid.grid || null;
+    var cols = info.cols || [], rws = info.rows || [];
+    var html = '<table><thead><tr><th class="corner">' + esc(info.op || '') + '</th>';
+    cols.forEach(function (c) { html += '<th>' + esc(c) + '</th>'; });
+    html += '</tr></thead><tbody>';
+    for (var r = 0; r < rws.length; r++) {
+      html += '<tr><th>' + esc(rws[r]) + '</th>';
+      for (var c = 0; c < cols.length; c++) {
+        var v = vals && vals[r] ? (vals[r][c] === '' || vals[r][c] == null ? '—' : vals[r][c]) : '—';
+        html += '<td><button class="' + (bad[r + ':' + c] ? 'bad' : 'good') + '">' + esc(String(v)) + '</button></td>';
       }
       html += '</tr>';
     }
@@ -1014,11 +1358,13 @@
   document.addEventListener('keydown', function (e) {
     if (S.mode !== 'kid' || !$('#screenKid') || kid.phase !== 'solve') return;
     if (isGrid(stepByCi(S.ci))) return;
+    var p = kid.problems[kid.cur], ent = kid.entries[kid.cur];
     if (/^[0-9]$/.test(e.key)) { kidPress(e.key); e.preventDefault(); }
     else if (e.key === 'Backspace') { kidPress('back'); e.preventDefault(); }
     else if (e.key === 'Delete' || e.key === 'Escape') { kidPress('clear'); e.preventDefault(); }
     else if (e.key === 'Enter') { kidPress('ok'); e.preventDefault(); }
-    else if ('.' === e.key || '/' === e.key || ',' === e.key || ':' === e.key) { var p = kid.problems[kid.cur]; var ex = MD.extraKeys(p.ans); if (ex.indexOf(e.key) >= 0) { kidPress(e.key); e.preventDefault(); } }
+    else if (ent && ent.ui === 'sym' && (e.key === '<' || e.key === '>' || e.key === '=')) { kidPress(e.key); e.preventDefault(); }
+    else if ('.' === e.key || '/' === e.key || ',' === e.key || ':' === e.key) { var ex = MD.extraKeys(p.ans); if (ex.indexOf(e.key) >= 0) { kidPress(e.key); e.preventDefault(); } }
   });
   // iOS/iPadOS Safari 두 번 탭 확대·핀치 줌 방지
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
@@ -1026,10 +1372,11 @@
 
   window.MDApp = {
     go: function (ci) { stopKidTimer(); S.mode = 'parent'; S.ci = ci; S.code = MD.makeCode(ci); S.view = 'worksheet'; save(); render(); },
-    kid: function (ci) { stopKidTimer(); S.mode = 'kid'; S.ci = ci; S.code = MD.makeCode(ci); save(); kid.phase = 'ready'; kid.res = null; kid.problems = []; S.daily = null; render(); },
+    kid: function (ci) { stopKidTimer(); S.mode = 'kid'; S.ci = ci; S.code = MD.makeCode(ci); save(); kid.phase = 'ready'; kid.res = null; kid.problems = []; kid.entries = []; S.daily = null; render(); },
     start: function () { if (kid.phase === 'ready') startAttempt(); },
     list: function () { return FLAT.map(function (f) { return f.ci + '|' + f.grade + '-' + f.sem + '-' + f.ch + '-' + f.no + '|' + f.title + '|' + f.gen; }); },
     prep: function (ci) { S.ci = ci; S.code = MD.makeCode(ci); save(); updatePrintSheet(); },
+    answerHTML: function (ci) { var st = stepByCi(ci); var ps = MD.genWorksheet(st.gen, 'PREVIEW' + ci, st.p); return ps.map(function (p) { return answeredProblemHTML(p); }).join('\n'); },
     kidInfo: function () {
       function plainOf(a) {
         if (!a) return '';
@@ -1042,9 +1389,10 @@
         if (a.k === 'rem') return ff(a.q) + '⋯' + ff(a.r);
         return '';
       }
-      return { phase: kid.phase, cur: kid.cur, answers: kid.problems.map(function (p) { return p.ans.html; }), plain: kid.problems.map(function (p) { return plainOf(p.ans); }), kinds: kid.problems.map(function (p) { return p.ans.k; }), clock: kid.clock, grid: kid.grid, vcells: kid.vcells, res: kid.res ? { ok: kid.res.ok, correct: kid.res.correct, total: kid.res.total, newRecord: kid.res.newRecord, fixed: kid.res.fixed, reviewCount: kid.res.items ? kid.res.items.length : 0, my: kid.res.items ? kid.res.items.map(function (x) { return x.my; }) : [] } : null, daily: S.daily ? { attempt: S.daily.attempt, done: S.daily.done } : null }; },
+      return { phase: kid.phase, cur: kid.cur, answers: kid.problems.map(function (p) { return p.ans.html; }), plain: kid.problems.map(function (p) { return plainOf(p.ans); }), kinds: kid.problems.map(function (p) { return p.ans.k; }), uis: kid.problems.map(function (p) { return uiOf(p); }), ansData: kid.problems.map(function (p) { var a = p.ans || {}; return { k: a.k, f: a.f || null, q: a.q || null, r: a.r || null, h: a.h, m: a.m, idx: a.idx, html: a.html, parts: a.parts || null, ui: a.ui || null, units: a.units || null, total: a.total || null, v: a.v || null, items: a.items || null, rows: a.rows || null }; }), clock: kid.clock, grid: kid.grid, entries: kid.entries, parts: kid.entries ? kid.entries.map(function (e, i) { return entryAnswerParts(kid.problems[i], e); }) : [], res: kid.res ? { ok: kid.res.ok, correct: kid.res.correct, total: kid.res.total, newRecord: kid.res.newRecord, fixed: kid.res.fixed, reviewCount: kid.res.items ? kid.res.items.length : 0, my: kid.res.items ? kid.res.items.map(function (x) { return x.my; }) : [] } : null, daily: S.daily ? { attempt: S.daily.attempt, done: S.daily.done } : null }; },
     setClock: function (h, m) { kid.clock = { h: h, m: m }; kid.clockTouched = true; redrawClock(); },
     find: function (q) { return FLAT.filter(function (f) { return f.title.indexOf(q) >= 0; }).map(function (f) { return f.ci; }); }
   };
+  try { updatePrintSheet(); } catch (e) { }
   render();
 })();
