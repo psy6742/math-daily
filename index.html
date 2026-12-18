@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="일일 연산">
 <meta name="theme-color" content="#2B4067">
-<title>일일 연산 챌린지 v3.5 — 초등 1~6학년 10문제</title>
+<title>일일 연산 챌린지 v3.6 — 초등 1~6학년 10문제</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -44,12 +44,13 @@ button,.chip,.strow,.sbtn,.modebtn,.iconbtn,.kbtn,.kparent,.startbtn,.pickbtn,.v
 .blank{display:inline-block;vertical-align:middle;min-width:2.4em;height:1.3em;text-align:center;line-height:1.15;font-weight:700;color:var(--navy);margin:0 .18em;border-radius:5px}
 .vert{display:inline-flex;flex-direction:column;align-items:flex-end;line-height:1.16;vertical-align:middle;font-weight:600}
 .vert .vr{display:flex;align-items:center}
-.vert .vc{display:inline-block;width:1.3em;text-align:center;border-left:1px dotted #CFC6B4}
+.vert .vc{display:inline-flex;align-items:center;justify-content:center;flex:none;width:1.3em;height:1.16em;line-height:1.16;text-align:center;border-left:1px dotted #CFC6B4}
 .vert .vc:first-child{border-left:0}
 .vert .vc.op{color:var(--navy);font-weight:800;border-left:0}
 .vert .vc.dot{border-left:0}
-.vert .vline{height:2px;background:currentColor;margin:.08em 0 .1em;width:100%}
+.vert .vline{height:2px;background:currentColor;margin:.04em 0 .1em;width:100%}
 .vert .res .vc{border-left:1px dotted #CFC6B4}
+.vert .res .vc.op{border-left:0}
 .vert .res{border-top:0}
 .vert .vblank{height:1.24em;margin:0 0 0 auto;border-radius:5px}
 /* 세로 나눗셈 */
@@ -355,10 +356,12 @@ body.kidmode{background:#E7DFCF;overflow:hidden}
 .kstage .st.ok{background:var(--green-l);color:var(--green-d);border-color:#CBE5D5}
 .kstage .arrow{color:var(--ink3);font-size:12px}
 .ktimer{margin-left:auto;display:flex;align-items:center;gap:12px;flex:none}
-.timerbox{display:flex;align-items:baseline;gap:6px;background:#fff;border:1px solid var(--line2);border-radius:13px;padding:5px 13px;box-shadow:var(--shadow);flex:none}
+/* v3.6: 상단 우측 네 박스(걸린 시간·멈춤·최고 기록·설정) 높이 통일 */
+.ktimer .timerbox,.ktimer .kpause,.ktimer .bestbox,.ktimer .kparent{height:46px}
+.timerbox{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line2);border-radius:13px;padding:0 13px;box-shadow:var(--shadow);flex:none;overflow:hidden}
 .timerbox .tl{font-size:11px;color:var(--ink3);font-weight:800;white-space:nowrap}
-.timerbox .tv{font-size:24px;font-weight:800;color:var(--navy);min-width:104px;text-align:center;white-space:nowrap}
-.kpause{height:36px;border-radius:11px;border:1px solid var(--line2);background:#fff;font-size:12px;font-weight:800;color:var(--navy);padding:0 11px;white-space:nowrap;flex:none;box-shadow:var(--shadow)}
+.timerbox .tv{font-size:24px;font-weight:800;color:var(--navy);min-width:104px;text-align:center;white-space:nowrap;line-height:1}
+.kpause{display:inline-flex;align-items:center;justify-content:center;border-radius:11px;border:1px solid var(--line2);background:#fff;font-size:12px;font-weight:800;color:var(--navy);padding:0 12px;white-space:nowrap;flex:none;box-shadow:var(--shadow)}
 .kpause.on{background:var(--orange-l);border-color:#F3CB9E;color:var(--orange-d)}
 .pause-cover{position:absolute;inset:0;z-index:40;background:rgba(250,246,236,.97);display:flex;align-items:center;justify-content:center;border-radius:18px;padding:20px}
 .pcbox{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;background:#fff;border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow);padding:26px 34px;max-width:100%}
@@ -366,11 +369,11 @@ body.kidmode{background:#E7DFCF;overflow:hidden}
 .pcsub{font-size:15px;font-weight:700;color:var(--ink2);line-height:1.45}
 .pcresume{height:56px;padding:0 30px;border-radius:16px;background:var(--green);color:#fff;font-size:20px;font-weight:800;box-shadow:0 5px 0 var(--green-d);margin-top:4px}
 .pcresume:active{transform:translateY(2px);box-shadow:0 3px 0 var(--green-d)}
-.bestbox{display:flex;flex-direction:column;justify-content:center;background:#FFF8EA;border:1px solid #F3DDB8;border-radius:13px;padding:5px 12px;line-height:1.15;min-width:150px;flex:none}
+.bestbox{display:flex;flex-direction:column;justify-content:center;background:#FFF8EA;border:1px solid #F3DDB8;border-radius:13px;padding:0 12px;line-height:1.15;min-width:150px;flex:none;overflow:hidden}
 .bestbox .bl{font-size:10.5px;color:var(--orange-d);font-weight:800}
 .bestbox .bv{font-size:16px;font-weight:800}
 .bestbox .bs{font-size:9.5px;color:var(--ink3);font-weight:700;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.kparent{height:36px;border-radius:11px;background:#fff;border:1px solid var(--line2);font-size:11.5px;font-weight:800;color:var(--ink2);padding:0 10px;white-space:nowrap}
+.kparent{display:inline-flex;align-items:center;justify-content:center;border-radius:11px;background:#fff;border:1px solid var(--line2);font-size:11.5px;font-weight:800;color:var(--ink2);padding:0 11px;white-space:nowrap;box-shadow:var(--shadow)}
 .kbody{flex:1;min-height:0;display:grid;grid-template-columns:206px minmax(0,1fr) 330px;gap:13px;padding:13px 16px 15px}
 /* 시작 전 대기 화면 */
 .kready{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:16px 20px 20px;overflow:hidden}
@@ -458,8 +461,14 @@ button.kli{width:100%;text-align:left;font-family:inherit;color:inherit;cursor:p
 .kclears button:active{background:#E9E0CE}
 .kclears button.clearall{background:#FBEAE8;border-color:#F2C9C5;color:var(--red)}
 .kclears button.clearall:active{background:#F5DCD9}
-.kkeys{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr);gap:7px;min-height:0}
+/* v3.6: 소수 입력 차시 — 상단 줄을 소수점 · 전체 지우기 2분할 */
+.kclears.kdot button{flex:1;height:38px;font-size:12.5px}
+.kclears.kdot button.dotkey{background:#EAF2FE;border-color:#C9DAF3;color:var(--navy);font-size:13px;gap:4px}
+.kclears.kdot button.dotkey small{font-size:11px;font-weight:800;color:var(--navy);opacity:.8}
+.kclears.kdot button.clearall{background:#FBEAE8;border-color:#F2C9C5;color:var(--red)}
+.kkeys{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,minmax(0,1fr));gap:7px;min-height:0}
 .kkeys.k5{grid-template-rows:repeat(5,minmax(0,1fr))}
+.kkeys.k4{grid-template-rows:repeat(4,minmax(0,1fr))}
 .kkeys button.clearall{grid-column:1 / -1;background:#FBEAE8;border-color:#F2C9C5;color:var(--red);font-size:15px;letter-spacing:-.2px}
 .kkeys button.clearall:active{background:#F5DCD9}
 .kkeys button{border-radius:14px;background:#F7F2E8;border:1px solid var(--line);font-size:27px;font-weight:800;color:var(--ink);box-shadow:0 2px 0 rgba(70,55,25,.08)}
@@ -662,7 +671,9 @@ button.kli{width:100%;text-align:left;font-family:inherit;color:inherit;cursor:p
 .cal-week span:first-child{color:#C46E26}
 .cal-week span:last-child{color:#4A6E9B}
 .cal-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:3px}
-.calday{min-height:0;border-radius:9px;border:1px solid var(--line);background:#FCFAF4;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800;color:var(--ink2);line-height:1;overflow:hidden}
+.calday{min-height:0;border-radius:9px;border:1px solid var(--line);background:#FCFAF4;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800;color:var(--ink2);line-height:1;overflow:hidden;font-family:inherit;padding:0;width:100%;-webkit-appearance:none;appearance:none;cursor:pointer}
+button.calday:active{filter:brightness(.95)}
+button.calday:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
 .calday b{font-weight:800}
 .calday.empty{border-color:transparent;background:transparent}
 .calday.future{border-style:dashed;border-color:#E3D7C2;color:#A8B0BC;background:#FAF6EC}
@@ -678,6 +689,36 @@ button.kli{width:100%;text-align:left;font-family:inherit;color:inherit;cursor:p
 .cal-legend .dot.a1{background:#6FA37A}
 .cal-legend .dot.a2{background:#D7B25D}
 .cal-legend .dot.a3{background:#C2765C}
+/* v3.6: 폰 보호자 화면 진행 달력 + 날짜 기록 모달 + 동기화 설정 */
+.pcalcard{padding:11px 12px 10px;display:flex;flex-direction:column}
+.pcalcard .cal-head{margin-bottom:7px}
+.pcalcard .cal-head h4{font-size:13px}
+.pcalcard .calnav{width:28px;height:28px;font-size:19px;border-radius:9px}
+.pcalcard .cal-week{gap:4px;margin-bottom:4px}
+.pcalcard .cal-week span{font-size:11px}
+.pcalcard .cal-grid{gap:4px;grid-auto-rows:42px}
+.pcalcard .calday{font-size:14px;border-radius:10px}
+.pcalcard .cal-legend{margin-top:7px;font-size:11px;gap:6px}
+.pcalcard .cal-legend .dot{width:8px;height:8px}
+.pcal-note{font-size:10.5px;color:var(--ink3);font-weight:700;text-align:center;margin-top:6px;line-height:1.4}
+.rec-stage{display:flex;flex-direction:column;gap:2px;background:#FCFAF4;border:1px solid var(--line2);border-radius:11px;padding:8px 10px;margin-bottom:7px}
+.rec-stage b{font-size:12px;color:var(--navy)}
+.rec-stage span{font-size:13px;font-weight:800;color:var(--ink);line-height:1.3;word-break:keep-all}
+.rec-att-opts{display:flex;gap:6px}
+.rec-attbtn{flex:1;height:40px;border-radius:11px;border:1.5px solid var(--line2);background:#FCFAF4;font-size:13px;font-weight:800;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.rec-attbtn small{font-size:10px;opacity:.75;font-weight:800}
+.rec-attbtn.a1.on{background:#DDEEDD;border-color:#8FBB99;color:#2F6442}
+.rec-attbtn.a2.on{background:#F9E9C5;border-color:#DDB966;color:#7E5618}
+.rec-attbtn.a3.on{background:#F5DED4;border-color:#D8A58C;color:#8D4630}
+.rec-src{font-size:12px;font-weight:700;color:var(--ink2);line-height:1.4}
+.sm-foot .btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.sm-foot .btn.red{background:var(--red-l);border-color:#F2C9C5;color:var(--red)}
+.sync-state{font-size:11.5px;font-weight:700;color:var(--ink2);margin-top:7px;line-height:1.4}
+.sync-state.ok{color:var(--green-d)}
+.sync-state.bad{color:var(--red)}
+.sync-hint{font-size:10.5px;color:var(--ink3);line-height:1.45;margin-top:5px}
+.set-row input.sync-url{flex:1 1 100%;width:100%;font-size:12.5px;letter-spacing:0}
+.set-row input.sync-code{flex:1;min-width:0;width:auto}
 .ksmall{flex:1;display:flex;align-items:center;justify-content:center;padding:20px}
 .ksmall .box{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px;text-align:center;max-width:360px;box-shadow:var(--shadow)}
 .ksmall h3{font-size:19px;margin-bottom:8px}
@@ -698,6 +739,7 @@ button.kli{width:100%;text-align:left;font-family:inherit;color:inherit;cursor:p
 /* 작은 가로 화면(1024 등) 헤더·여백 압축 */
 @media (max-width:1100px){
   .khead{gap:8px;padding:0 12px}
+  .ktimer .timerbox,.ktimer .kpause,.ktimer .bestbox,.ktimer .kparent{height:42px}
   .khead .kbrand{max-width:285px}
   .kstagesel{max-width:100%}
   .kstagesel .kstxt{max-width:150px}
@@ -732,6 +774,7 @@ button.kli{width:100%;text-align:left;font-family:inherit;color:inherit;cursor:p
 /* 짧은 세로 화면(1180×690, 1024×700, 1024×768 등): 결과·달력 화면을 더 조밀하게 */
 @media (max-height:760px){
   .khead{flex:0 0 58px}
+  .ktimer .timerbox,.ktimer .kpause,.ktimer .bestbox,.ktimer .kparent{height:40px}
   .timerbox .tv{font-size:20px;min-width:88px}
   .timerbox{padding:4px 10px}
   .bestbox{min-width:120px;padding:4px 9px}

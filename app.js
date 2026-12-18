@@ -28,7 +28,14 @@
   // ---------- 저장 ----------
   var STORE_KEY = 'mathDaily.v3';
   function defaultState() {
-    return { mode: null, ci: 0, code: '', view: 'worksheet', records: {}, daily: null, history: {}, pin: '', recent: [] };
+    return { mode: null, modeAuto: true, ci: 0, code: '', view: 'worksheet', records: {}, daily: null, history: {}, pin: '', recent: [] };
+  }
+  // v3.6: 아이패드 첫 진입 — 화면 폭(window.innerWidth)은 PWA 첫 프레임·세로 상태에서 잠깐 작게(820 등) 보고될 수 있다.
+  // 기기 자체의 큰 화면(가로/세로 상관없이 가장 긴 변 ≥ 900)으로 기기를 판별해 모드를 정한다.
+  function deviceIsWide() {
+    var w = window.innerWidth || 0, h = window.innerHeight || 0;
+    var sw = (window.screen && window.screen.width) || 0, sh = (window.screen && window.screen.height) || 0;
+    return Math.max(w, h, sw, sh) >= 900;
   }
   function loadState() {
     var s = defaultState();
@@ -44,7 +51,11 @@
     if (!s.records || typeof s.records !== 'object') s.records = {};
     if (!s.history || typeof s.history !== 'object') s.history = {};
     if (!Array.isArray(s.recent)) s.recent = [];
-    if (s.mode !== 'parent' && s.mode !== 'kid') s.mode = (window.innerWidth >= 900 ? 'kid' : 'parent');
+    // modeAuto(자동으로 정한 모드)는 아이패드 큰 화면이면 아이 모드, 폰이면 보호자 모드로 — 첫 프레임 폭에 흔들리지 않는다.
+    // 보호자/아이가 직접 모드를 고른 뒤에는 modeAuto=false로 두어 그 선택을 지킨다.
+    if (s.modeAuto === undefined) s.modeAuto = true;
+    if (s.mode !== 'parent' && s.mode !== 'kid') s.modeAuto = true;
+    if (s.modeAuto) s.mode = deviceIsWide() ? 'kid' : 'parent';
     return s;
   }
   var S = loadState();
@@ -154,17 +165,18 @@
       '</section>' +
       '<section class="card paper-card">' +
       '<div class="pc-head"><span class="setno">#' + S.code + '</span><span class="meta">' + cnt + '</span><button class="smallbtn" id="btnNewCode">🔄 다른 문제지</button></div>' +
-      '<div class="paper-shell"><div class="sheet preview-sheet ' + sizeClass(st) + (isGrid(st) ? ' gridsheet' : '') + (st.gen === 'divShare' ? ' longstep' : '') + '" id="sheetPreview">' + sheet + '</div></div>' +
       '<div class="actions"><button class="btn-primary" id="btnPrint">🖨️ 문제지만 출력하기</button><button class="btn-secondary" id="btnAnswer">✅ 폰에서 정답 확인</button></div>' +
+      '<div class="paper-shell"><div class="sheet preview-sheet ' + sizeClass(st) + (isGrid(st) ? ' gridsheet' : '') + (st.gen === 'divShare' ? ' longstep' : '') + '" id="sheetPreview">' + sheet + '</div></div>' +
       '<div class="printnote"><span>답 자리는 인쇄용으로 깨끗하게 비워 둬요 · 정답지·풀이는 인쇄되지 않아요</span><span>예전 문제지는 번호 <b>#' + S.code + '</b>로 찾을 수 있어요</span></div>' +
-      '</section></div>';
+      '</section>' + parentCalendarHTML() + '</div>';
   }
 
   // ---------- 단계 선택 시트 ----------
   var pk = null;
-  function openPickerSheet() {
-    var st = stepByCi(S.ci);
-    pk = { grade: st.grade, sem: st.sem, ch: st.ch };
+  function openPickerSheet(opts) {
+    opts = (opts && typeof opts === 'object' && !opts.type) ? opts : {};
+    var st = stepByCi(opts.ci != null ? opts.ci : S.ci);
+    pk = { grade: st.grade, sem: st.sem, ch: st.ch, onPick: opts.onPick || null };
     renderPickerSheet();
   }
   function semestersOf(grade) {
@@ -203,12 +215,16 @@
     var centered = S.mode === 'kid' && window.innerWidth >= 900;
     var mEl = $('#modalRoot .modal'); if (mEl) { mEl.classList.add('sheet-modal'); if (centered) mEl.classList.add('center'); }
     var back = $('#modalRoot .modal-back'); if (back) { back.classList.add('sheetback'); if (centered) back.classList.add('center'); }
-    $('#pkClose').addEventListener('click', closeModal);
-    $('#pkCancel').addEventListener('click', closeModal);
+    $('#pkClose').addEventListener('click', function () { if (pk && pk.onPick) { renderDateRecordModal(); } else closeModal(); });
+    $('#pkCancel').addEventListener('click', function () { if (pk && pk.onPick) { renderDateRecordModal(); } else closeModal(); });
     $$('[data-pg]').forEach(function (b) { b.addEventListener('click', function () { pk.grade = +b.getAttribute('data-pg'); pk.sem = semestersOf(pk.grade)[0]; renderPickerSheet(); }); });
     $$('[data-ps]').forEach(function (b) { b.addEventListener('click', function () { pk.sem = +b.getAttribute('data-ps'); renderPickerSheet(); }); });
     $$('[data-pc]').forEach(function (b) { b.addEventListener('click', function () { pk.ch = +b.getAttribute('data-pc'); renderPickerSheet(); }); });
-    $$('[data-pci]').forEach(function (b) { b.addEventListener('click', function () { selectCi(+b.getAttribute('data-pci')); }); });
+    $$('[data-pci]').forEach(function (b) { b.addEventListener('click', function () {
+      var idx = +b.getAttribute('data-pci');
+      if (pk.onPick) { var cb = pk.onPick; pk.onPick = null; cb(idx); return; }
+      selectCi(idx);
+    }); });
   }
   function answeredProblemHTML(p) {
     var html = String(p.html), ans = p.ans || {};
@@ -288,27 +304,43 @@
     $$('[data-recent]').forEach(function (b) { b.addEventListener('click', function () { loadCode(b.getAttribute('data-recent')); }); });
     var bSet = $('#btnSettings'); if (bSet) bSet.addEventListener('click', openSettings);
     var bKid = $('#btnKidMode'); if (bKid) bKid.addEventListener('click', function () { enterKidMode(); });
+    bindParentCalendar();
   }
 
   // ---------- 설정 ----------
   function openSettings() {
     openModal(
       '<h3>보호자 설정 <button class="close" id="setClose">✕</button></h3>' +
-      '<div class="set-block"><h4>💾 기록 백업 (내보내기 · 불러오기)</h4><p>최고 기록과 오늘의 도전 상황만 들어 있어요. 이름·전화번호 같은 개인정보는 아무것도 저장하지 않아요.</p>' +
+      '<div class="set-block"><h4>💾 기록 백업 (내보내기 · 불러오기)</h4><p>연산 달력과 최고 기록이 들어 있어요. 이름·전화번호 같은 개인정보는 아무것도 저장하지 않아요.</p>' +
       '<div class="set-row"><button class="sbtn green" id="btnExport">⬇️ 내보내기</button><button class="sbtn" id="btnImport">⬆️ 불러오기</button><input type="file" id="importFile" accept=".json,application/json,text/plain" hidden></div></div>' +
+      '<div class="set-block" id="syncBlock"><h4>☁️ 폰 · 아이패드 자동 동기화</h4>' +
+      '<p>연산 달력과 단계별 최고 기록을 두 기기에서 합쳐요. 변경 후 2초 뒤 자동으로 올리고, 앱을 열거나 다시 볼 때 내려받아 병합해요.</p>' +
+      '<div class="set-row" style="flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:6px">' +
+      '<input type="url" class="sync-url" id="syncUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false" inputmode="url">' +
+      '<div class="set-row" style="flex-wrap:nowrap"><input type="password" class="sync-code" id="syncCode" placeholder="백업 코드" autocomplete="new-password" spellcheck="false"><button class="sbtn green" type="button" id="btnSyncCheck">연결 확인</button></div>' +
+      '<div class="set-row"><button class="sbtn primary" type="button" id="btnSyncNow">지금 동기화</button><button class="sbtn" type="button" id="btnSyncPull">불러오기</button></div>' +
+      '</div>' +
+      '<div class="sync-state" id="syncState"></div>' +
+      '<div class="sync-hint">구글 드라이브 <b>피클_앱_백업/일일연산</b> 폴더에 저장돼요. Cloudflare Worker 주소를 넣으면 <b>/backup?app=math-daily</b>로도 연결돼요. 주소·코드는 이 기기에만 저장돼요.</div>' +
+      '</div>' +
       '<div class="set-block"><h4>🎒 오늘의 도전</h4><p>아이의 오늘 도전 기록(차수·결과)을 처음부터 다시 시작하게 해요. 단계별 최고 기록은 그대로 남아요.</p>' +
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px">일일 연산 챌린지 v3.5 · 기기 localStorage에만 저장 · 서버로 보내는 정보 없음 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>'
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px">일일 연산 챌린지 v3.6 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 백업으로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>'
     );
     $('#setClose').addEventListener('click', closeModal);
     $('#btnExport').addEventListener('click', exportData);
     $('#btnImport').addEventListener('click', function () { $('#importFile').click(); });
     $('#importFile').addEventListener('change', function (e) { var f = e.target.files && e.target.files[0]; if (!f) return; var rd = new FileReader(); rd.onload = function () { importData(String(rd.result || '')); }; rd.readAsText(f); });
-    $('#btnResetDaily').addEventListener('click', function () { if (S.history) delete S.history[todayStr()]; S.daily = null; save(); closeModal(); showToast('오늘의 도전을 초기화했어요'); if (S.mode === 'kid') { stopKidTimer(); kid.phase = 'ready'; render(); } });
+    $('#btnResetDaily').addEventListener('click', function () {
+      if (!S.history || typeof S.history !== 'object') S.history = {};
+      S.history[todayStr()] = { deleted: true, updatedAt: Date.now() };
+      S.daily = null; save(); syncTouch(); closeModal(); showToast('오늘의 도전을 초기화했어요'); if (S.mode === 'kid') { stopKidTimer(); kid.phase = 'ready'; render(); }
+    });
     $('#btnGoKid').addEventListener('click', function () { closeModal(); enterKidMode(); });
+    bindSyncSettings();
   }
   function exportData() {
-    var payload = { app: 'math-daily', version: 3, exportedAt: new Date().toISOString(), data: S };
+    var payload = { app: 'math-daily', version: 36, exportedAt: new Date().toISOString(), data: S };
     try {
       var blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
       var url = URL.createObjectURL(blob);
@@ -333,8 +365,10 @@
     if (!ns.history || typeof ns.history !== 'object') ns.history = {};
     if (!Array.isArray(ns.recent)) ns.recent = [];
     if (ns.mode !== 'parent' && ns.mode !== 'kid') ns.mode = S.mode;
+    // 다른 기기 백업 파일을 불러와도 이 기기의 화면 모드(폰=보호자·아이패드=아이)는 그대로 둔다
+    ns.mode = S.mode; ns.modeAuto = S.modeAuto;
     ns.view = 'worksheet';
-    S = ns; wsCache = {}; save(); closeModal(); showToast('기록을 불러왔어요'); render();
+    S = ns; wsCache = {}; save(); closeModal(); showToast('기록을 불러왔어요'); syncTouch(); render();
   }
 
   // =========================================================
@@ -353,15 +387,29 @@
   function kidDoneCount() { var n = 0; for (var i = 0; i < 10; i++) if (kid.done && kid.done[i]) n++; return n; }
   function firstUnsolved() { for (var i = 0; i < 10; i++) if (!(kid.done && kid.done[i])) return i; return -1; }
   function elapsedNow() { return kid.paused ? Math.max(0, kid.pausedElapsed) : Math.max(0, performance.now() - kid.timerStart); }
-  function enterKidMode() { S.mode = 'kid'; kid.phase = 'ready'; kid.problems = []; kid.res = null; kid.paused = false; stopKidTimer(); resetCalView(); save(); render(); }
-  function enterParentMode() { stopKidTimer(); kid.paused = false; S.mode = 'parent'; save(); render(); }
+  function enterKidMode() { S.mode = 'kid'; S.modeAuto = false; kid.phase = 'ready'; kid.problems = []; kid.res = null; kid.paused = false; stopKidTimer(); resetCalView(); save(); render(); }
+  function enterParentMode() { stopKidTimer(); kid.paused = false; S.mode = 'parent'; S.modeAuto = false; save(); render(); }
+  // 날짜별 기록 한 칸 → 끝낸 차수(1~3), 없으면 0. 삭제 표시(deleted)는 없는 기록으로 본다.
+  function historyAttemptOf(rec) {
+    if (!rec || typeof rec !== 'object' || rec.deleted === true) return 0;
+    if (rec.done === false) return 0;
+    var a = Math.floor(Number(rec.attempt));
+    return (a >= 1 && a <= 3) ? a : 0;
+  }
   function recordDailyHistory() {
     if (!S.daily || !S.daily.done || !S.daily.date) return;
     if (!S.history || typeof S.history !== 'object') S.history = {};
     var a = Math.floor(Number(S.daily.attempt)); if (!(a >= 1 && a <= 3)) a = 1;
     var prev = S.history[S.daily.date];
-    var pa = (prev && prev.done !== false) ? Math.floor(Number(prev.attempt)) : 0;
-    if (!(pa >= 1 && pa <= 3) || a < pa) { S.history[S.daily.date] = { attempt: a, done: true }; save(); }
+    var pa = historyAttemptOf(prev);
+    var now = Date.now();
+    var ci = (typeof S.daily.ci === 'number') ? S.daily.ci : S.ci;
+    if (!pa || a < pa) {
+      S.history[S.daily.date] = { attempt: a, done: true, ci: ci, source: 'app', at: now, updatedAt: now };
+      save(); syncTouch();
+    } else if (pa === a && prev && !prev.deleted && (prev.ci == null || prev.ci === '')) {
+      prev.ci = ci; prev.done = true; prev.updatedAt = now; save(); syncTouch();
+    }
   }
   function ensureDaily() {
     var t = todayStr();
@@ -404,6 +452,35 @@
     stopKidTimer();
     $('#app').innerHTML = '<div id="screenKid"><div class="ksmall"><div class="box"><h3>🎒 아이 모드</h3><p>아이 모드는 아이패드 가로 화면(1180×820)에 맞춰져 있어요.<br>보호자 모드에서 문제지를 고르고 출력할 수 있어요.</p><button class="sbtn primary" id="btnSmallParent">보호자 모드로 가기</button></div></div></div>';
     $('#btnSmallParent').addEventListener('click', enterParentMode);
+  }
+  // v3.6: 아이패드 첫 진입 — PWA 첫 프레임·세로 상태에서 화면 폭이 잠깐 좁게(820 등) 잡혀도
+  // 기기가 아이패드(넓은 화면)이고 화면 폭이 900 이상이 되면 곧바로 아이 모드 화면으로 바꾼다.
+  function kidIsWide() { return window.innerWidth >= 900; }
+  function showKidFullView() {
+    if (!$('#screenKid')) $('#app').innerHTML = '<div id="screenKid"></div>';
+    if (kid.phase === 'solve' && kid.problems && kid.problems.length) {
+      var st = stepByCi(S.ci);
+      if (isGrid(st)) renderKidGrid(); else if (isDrawClock(st)) renderKidDrawClock(); else renderKidSolve();
+      if (!kid.timerId && !kid.paused) kid.timerId = setInterval(tickTimer, 100);
+      return;
+    }
+    if (kid.phase === 'result' && kid.res) { renderKidResult(); return; }
+    var keepCal = calView;
+    enterKidView();
+    calView = keepCal;
+  }
+  function ensureKidLayout() {
+    if (S.mode !== 'kid') return;
+    var wide = kidIsWide();
+    var kidEl = $('#screenKid');
+    var small = !!(kidEl && $('.ksmall', kidEl));
+    if (wide) {
+      if (!kidEl || small) showKidFullView();
+    } else if (kidEl && !small) {
+      renderKidSmall();
+    } else if (!kidEl) {
+      render();
+    }
   }
   function enterKidView() {
     ensureDaily();
@@ -460,13 +537,15 @@
     }
     return 'text';
   }
+  // v3.6: 분수 입력 순서 — 대분수: 자연수 → 분모 → 분자 / 진분수·가분수: 분모 → 분자
+  function fracFieldOrder(e) { return e.ui === 'mixed' ? ['w', 'd', 'n'] : ['d', 'n']; }
   function initEntry(p) {
     var kind = uiOf(p), ans = (p && p.ans) || {}, ui = ans.ui || {};
     if (kind === 'boxes') {
       var n = (ui.n != null) ? ui.n : (ans.parts ? ans.parts.length : countBlanks(p.html));
       return { ui: 'boxes', vals: new Array(n).fill(''), sel: (ui.start != null ? ui.start : 0), max: ui.max || null, need: ui.need || null, join: ui.join || null, units: ui.units || null };
     }
-    if (kind === 'frac') return { ui: 'frac', w: '', n: '', d: '', sel: 'n' };
+    if (kind === 'frac') return { ui: 'frac', w: '', n: '', d: '', sel: 'd' };
     if (kind === 'mixed') return { ui: 'mixed', w: '', n: '', d: '', sel: 'w' };
     if (kind === 'fracs') {
       var cnt = (ui.n != null) ? ui.n : (ans.parts ? ans.parts.length : 2);
@@ -670,7 +749,7 @@
   }
   function clearEntry(e) {
     if (e.ui === 'boxes') { e.vals = e.vals.map(function () { return ''; }); e.sel = 0; }
-    else if (e.ui === 'frac' || e.ui === 'mixed') { e.w = ''; e.n = ''; e.d = ''; e.sel = e.ui === 'mixed' ? 'w' : 'n'; }
+    else if (e.ui === 'frac' || e.ui === 'mixed') { e.w = ''; e.n = ''; e.d = ''; e.sel = e.ui === 'mixed' ? 'w' : 'd'; }
     else if (e.ui === 'fracs') { e.items.forEach(function (it) { it.n = ''; it.d = ''; }); e.sel = 0; e.part = 'n'; }
     else if (e.ui === 'vgrid') { e.cells = ['', '', '', '', '']; e.sel = e.dir > 0 ? 0 : 4; }
     else if (e.ui === 'vdiv') { e.q = ['', '', '', '', '']; e.r = ['', '', '', '', '']; e.part = 'q'; e.sel = 0; }
@@ -686,7 +765,7 @@
     if (e.ui === 'frac' || e.ui === 'mixed') {
       var cur = e[e.sel] || '';
       if (cur) { e[e.sel] = cur.slice(0, -1); return; }
-      var order = e.ui === 'mixed' ? ['d', 'n', 'w'] : ['d', 'n'];
+      var order = fracFieldOrder(e).slice().reverse();
       var pos = order.indexOf(e.sel);
       for (var k = pos + 1; k < order.length; k++) { if (e[order[k]]) { e[order[k]] = e[order[k]].slice(0, -1); e.sel = order[k]; return; } }
       return;
@@ -750,6 +829,22 @@
   }
   function shakeEl(el) { if (!el) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
 
+  // v3.6: 숫자판 정리 — 불필요한 '/' · 빈칸(␣) 기호 버튼을 없앴다.
+  // 소수점(.)은 소수 입력이 필요한 차시(유형)에서만 상단 '전체 지우기' 줄을 2분할해 한쪽에 둔다.
+  function stepNeedsDot(st, p) {
+    var probs = (kid.problems && kid.problems.length) ? kid.problems : (p ? [p] : []);
+    for (var i = 0; i < probs.length; i++) {
+      var pp = probs[i]; if (!pp) continue;
+      if (uiOf(pp) !== 'text') continue;
+      var ex = MD.extraKeys(pp.ans || {});
+      if (ex.indexOf('.') >= 0) return true;
+    }
+    return false;
+  }
+  function extraKeysFor(p, st) {
+    if (uiOf(p) !== 'text') return [];
+    return MD.extraKeys((p && p.ans) || {}).filter(function (k) { return k !== '.' && k !== ' '; });
+  }
   function padHTMLFor(st, p, e) {
     var ans = (p && p.ans) || {};
     var out = '';
@@ -761,32 +856,28 @@
         '<button type="button" class="ok symok" data-key="ok">확인 ↵</button></div>';
       return out;
     }
+    var dot = (e.ui === 'text') && stepNeedsDot(st, p);
     var extraHTML = '';
     if (e.ui === 'unit') {
       extraHTML = e.units.map(function (u) { return '<button type="button" data-x="u:' + esc(u) + '">' + esc(u) + '</button>'; }).join('');
     } else if (e.ui === 'text') {
-      var extra = (st.grade <= 2 && ans.k === 'num') ? [] : MD.extraKeys(ans);
-      extraHTML = extra.length ? extra.map(function (k) { return '<button type="button" data-x="' + esc(k) + '">' + (k === ' ' ? '␣' : esc(k)) + '</button>'; }).join('') : '<span class="ph">' + (st.grade <= 2 && ans.k === 'num' ? '숫자만 입력하세요' : esc(MD.placeholderFor(ans))) + '</span>';
+      var extra = extraKeysFor(p, st);
+      if (extra.length) extraHTML = extra.map(function (k) { return '<button type="button" data-x="' + esc(k) + '">' + esc(k) + '</button>'; }).join('');
     } else {
-      var msgs = { boxes: '빈칸을 눌러 차례로 숫자를 쓰세요', frac: '위(분자)·아래(분모) 칸에 숫자만', mixed: '자연수·분자·분모 칸에 숫자만', fracs: '각 분수의 위·아래 칸에 숫자만', vgrid: '칸을 눌러 자리를 고르고 숫자 입력', vdiv: '몫 칸(과 ⋯ 나머지 칸)에 숫자 입력' };
+      var msgs = { boxes: '빈칸을 눌러 차례로 숫자를 쓰세요', frac: '분모·분자 칸에 숫자만', mixed: '자연수·분모·분자 칸에 숫자만', fracs: '각 분수의 위·아래 칸에 숫자만', vgrid: '칸을 눌러 자리를 고르고 숫자 입력', vdiv: '몫 칸(과 ⋯ 나머지 칸)에 숫자 입력' };
       extraHTML = '<span class="ph">' + (msgs[e.ui] || '') + '</span>';
     }
-    var keys = '<button type="button" class="clearall" data-key="clear">전체 지우기</button>';
+    var extraRow = extraHTML ? '<div class="kextra" id="kExtra">' + extraHTML + '</div>' : '';
+    var dotRow = '';
+    var keys = '';
+    if (dot) {
+      dotRow = '<div class="kclears kdot" id="kDotClear"><button type="button" class="dotkey" data-key=".">. <small>소수점</small></button><button type="button" class="clearall" data-key="clear">전체 지우기</button></div>';
+    } else {
+      keys += '<button type="button" class="clearall" data-key="clear">전체 지우기</button>';
+    }
     [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) { keys += '<button type="button" data-key="' + n + '">' + n + '</button>'; });
     keys += '<button type="button" data-key="0">0</button><button type="button" class="delkey" data-key="back">⌫ 하나 지우기</button><button type="button" class="ok" data-key="ok">확인 ↵</button>';
-    return '<div class="kextra" id="kExtra">' + extraHTML + '</div>' + '<div class="kkeys k5">' + keys + '</div>';
-  }
-  function hintFor(st, p, e) {
-    var ans = (p && p.ans) || {};
-    if (e.ui === 'unit') return '숫자를 넣고 단위 버튼도 눌러 단위까지 쓰세요';
-    if (e.ui === 'boxes') return '빈칸을 눌러 고른 뒤 숫자 키패드로 입력하세요';
-    if (e.ui === 'frac') return '칸을 눌러 분자·분모를 숫자로만 입력하세요';
-    if (e.ui === 'mixed') return '자연수·분자·분모 칸을 눌러 숫자로만 입력하세요';
-    if (e.ui === 'fracs') return '분수마다 위(분자)·아래(분모) 칸에 숫자만 입력하세요';
-    if (e.ui === 'sym') return '<, >, = 중 알맞은 기호를 고르세요';
-    if (e.ui === 'vgrid') { var vDec = String(ans.html || '').indexOf('.') >= 0; return vDec ? '소수점은 빼고 숫자만 · 왼쪽 칸부터 입력' : '일의 자리 칸부터 입력 · 칸을 눌러 자리 바꾸기'; }
-    if (e.ui === 'vdiv') return e.rem ? '몫 칸과 ⋯ 뒤 나머지 칸을 숫자로 입력' : '몫 칸을 눌러 숫자를 입력 (소수점은 빼고 숫자만)';
-    return MD.placeholderFor(ans);
+    return extraRow + dotRow + '<div class="kkeys ' + (dot ? 'k4' : 'k5') + '">' + keys + '</div>';
   }
 
   // ---------- 아이 모드 문제 화면 ----------
@@ -889,7 +980,7 @@
       kidActionsHTML() +
       pauseCoverHTML() +
       '</main>' +
-      '<aside class="kpanel kpad">' + padHTMLFor(st, p, e) + '<div class="khint" id="kHint">' + esc(hintFor(st, p, e)) + '</div></aside>' +
+      '<aside class="kpanel kpad">' + padHTMLFor(st, p, e) + '</aside>' +
       '</div>';
     bindKidSolve();
     tickTimer();
@@ -1025,7 +1116,8 @@
     if (!/^[0-9]$/.test(key)) {
       if (e.ui === 'text' && key) {
         if (e.val.length >= 40) return;
-        e.val = (e.val || '') + (key === '␣' ? ' ' : key); refreshBlank();
+        if (key === '.' && (e.val || '').indexOf('.') >= 0) return;
+        e.val = (e.val || '') + key; refreshBlank();
       }
       return;
     }
@@ -1039,7 +1131,12 @@
       if (e.sel === 'w' && e.ui !== 'mixed') return;
       var fv = e[e.sel] || '';
       if (fv.length >= 3) return;
-      e[e.sel] = fv + key; refreshBlank(); return;
+      e[e.sel] = fv + key;
+      if (e[e.sel].length >= 3) { // 세 자리가 차면 다음 칸(대분수: 자연수→분모→분자)으로 저절로 이동
+        var ford = fracFieldOrder(e); var fix = ford.indexOf(e.sel);
+        if (fix >= 0 && fix < ford.length - 1) e.sel = ford[fix + 1];
+      }
+      refreshBlank(); return;
     }
     if (e.ui === 'fracs') {
       var it = e.items[e.sel]; var pv = it[e.part] || '';
@@ -1090,6 +1187,14 @@
           var req = e.need ? e.need.indexOf(i) >= 0 : true;
           if (req && !e.vals[i]) { target = $('#kProb [data-bi="' + i + '"]'); break; }
         }
+      } else if (e.ui === 'frac' || e.ui === 'mixed') {
+        // 확인을 눌렀는데 비었으면 입력 순서(분모 → 분자)대로 첫 빈 칸으로 옮겨 준다 (자연수 칸은 비워도 돼요)
+        var reqOrder = ['d', 'n'];
+        for (var fo = 0; fo < reqOrder.length; fo++) {
+          var fk = reqOrder[fo];
+          if (!e[fk]) { e.sel = fk; refreshBlank(); target = document.querySelector('#kFrac [data-fk="' + fk + '"]'); break; }
+        }
+        if (!target) target = $('#kFrac');
       }
       if (!target) target = $('#kFrac') || $('#vGrid') || document.getElementById('kBlank') || $('#kProb');
       shakeEl(target);
@@ -1391,7 +1496,7 @@
     }
     S.daily.results.push(res);
     recordDailyHistory();
-    save();
+    save(); syncTouch();
     kid.res = res;
     kid.phase = 'result';
     renderKidResult();
@@ -1411,7 +1516,7 @@
       if (!best || res.ms < best.ms) { res.newRecord = true; S.records[stageKey()] = { ms: res.ms, date: S.daily.date }; }
     }
     recordDailyHistory();
-    save();
+    save(); syncTouch();
     renderKidResult();
     if (remain === 0) showToast(res.newRecord ? '정정 완료! 10문제 만점 + 신기록 🏆' : '정정 완료! 10문제 만점 🎉');
   }
@@ -1464,7 +1569,9 @@
   }
 
   function pad2n(n) { return String(n).padStart(2, '0'); }
-  function calendarCardHTML() {
+  // ---------- 월간 연산 달력 (아이 모드 결과 + 폰 보호자 화면 공용) ----------
+  var WEEK_KO = ['일', '월', '화', '수', '목', '금', '토'];
+  function calMonthParts() {
     if (!calView) resetCalView();
     var y = calView.getFullYear(), mo = calView.getMonth();
     var today = todayStr();
@@ -1475,29 +1582,153 @@
     for (var b = 0; b < first; b++) cells += '<span class="calday empty" aria-hidden="true"></span>';
     for (var d = 1; d <= dim; d++) {
       var k = y + '-' + pad2n(mo + 1) + '-' + pad2n(d);
-      var rec = hist[k];
-      var att = (rec && rec.done !== false) ? Math.floor(Number(rec.attempt)) : 0;
-      if (!(att >= 1 && att <= 3)) att = 0;
+      var att = historyAttemptOf(hist[k]);
       if (att) counts[att - 1]++;
       var cls = 'calday' + (att ? ' a' + att : '') + (k === today ? ' today' : '') + (k > today ? ' future' : '');
-      cells += '<span class="' + cls + '" data-date="' + k + '"><b>' + d + '</b></span>';
+      cells += '<button type="button" class="' + cls + '" data-date="' + k + '" aria-label="' + (mo + 1) + '월 ' + d + '일' + (att ? ' ' + att + '차 완료' : '') + '"><b>' + d + '</b></button>';
     }
     var tail = (7 - ((first + dim) % 7)) % 7;
     for (var a = 0; a < tail; a++) cells += '<span class="calday empty" aria-hidden="true"></span>';
-    var week = ['일', '월', '화', '수', '목', '금', '토'].map(function (w) { return '<span>' + w + '</span>'; }).join('');
+    return { y: y, mo: mo, counts: counts, cells: cells };
+  }
+  function calWeekHTML() { return WEEK_KO.map(function (w) { return '<span>' + w + '</span>'; }).join(''); }
+  function calLegendHTML(counts) {
+    return '<div class="cal-legend"><span><i class="dot a1"></i>1차 끝 ' + counts[0] + '일</span><em> · </em><span><i class="dot a2"></i>2차 ' + counts[1] + '일</span><em> · </em><span><i class="dot a3"></i>3차 ' + counts[2] + '일</span></div>';
+  }
+  function calendarCardHTML() {
+    var c = calMonthParts();
     return '<div class="sidecard calcard" id="mathCal">' +
-      '<div class="cal-head"><h4><b id="calTitle">' + y + '년 ' + (mo + 1) + '월</b> 연산 달력</h4>' +
-      '<div class="cal-nav"><button type="button" class="calnav" id="calPrev" aria-label="이전 달" title="이전 달">‹</button><button type="button" class="calnav" id="calNext" aria-label="다음 달" title="다음 달">›</button></div></div>' +
-      '<div class="cal-week">' + week + '</div>' +
-      '<div class="cal-grid">' + cells + '</div>' +
-      '<div class="cal-legend"><span><i class="dot a1"></i>1차 끝 ' + counts[0] + '일</span><em> · </em><span><i class="dot a2"></i>2차 ' + counts[1] + '일</span><em> · </em><span><i class="dot a3"></i>3차 ' + counts[2] + '일</span></div>' +
+      '<div class="cal-head"><h4><b id="calTitle">' + c.y + '년 ' + (c.mo + 1) + '월</b> 연산 달력</h4>' +
+      '<div class="cal-nav"><button type="button" class="calnav" id="calPrev" data-calnav="prev" aria-label="이전 달" title="이전 달">‹</button><button type="button" class="calnav" id="calNext" data-calnav="next" aria-label="다음 달" title="다음 달">›</button></div></div>' +
+      '<div class="cal-week">' + calWeekHTML() + '</div>' +
+      '<div class="cal-grid">' + c.cells + '</div>' +
+      calLegendHTML(c.counts) +
       '</div>';
   }
-  function bindCalendar() {
-    var pv = $('#calPrev'), nx = $('#calNext');
-    if (pv) pv.addEventListener('click', function () { calView = new Date(calView.getFullYear(), calView.getMonth() - 1, 1); renderKidResult(); });
-    if (nx) nx.addEventListener('click', function () { calView = new Date(calView.getFullYear(), calView.getMonth() + 1, 1); renderKidResult(); });
+  function parentCalendarHTML() {
+    var c = calMonthParts();
+    return '<section class="card pcalcard" id="pCalWrap">' +
+      '<div class="cal-head"><h4><b>' + c.y + '년 ' + (c.mo + 1) + '월</b> 연산 달력</h4>' +
+      '<div class="cal-nav"><button type="button" class="calnav" data-calnav="prev" aria-label="이전 달" title="이전 달">‹</button><button type="button" class="calnav" data-calnav="next" aria-label="다음 달" title="다음 달">›</button></div></div>' +
+      '<div class="cal-week">' + calWeekHTML() + '</div>' +
+      '<div class="cal-grid">' + c.cells + '</div>' +
+      calLegendHTML(c.counts) +
+      '<div class="pcal-note">날짜를 누르면 기록 확인 · 출력 완료 기록 추가·수정·삭제</div>' +
+      '</section>';
   }
+  function bindCalendar(root, onChange) {
+    root = root || document;
+    $$('[data-calnav]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!calView) resetCalView();
+        var dir = b.getAttribute('data-calnav') === 'prev' ? -1 : 1;
+        calView = new Date(calView.getFullYear(), calView.getMonth() + dir, 1);
+        onChange();
+      });
+    });
+    $$('button.calday[data-date]', root).forEach(function (b) {
+      b.addEventListener('click', function () { openDateRecord(b.getAttribute('data-date')); });
+    });
+  }
+  function bindParentCalendar() {
+    var el = $('#pCalWrap');
+    if (el) bindCalendar(el, updateCalendarViews);
+  }
+  function updateCalendarViews() {
+    if (S.mode === 'kid') {
+      if ($('#screenKid') && !$('#screenKid .ksmall') && kid.phase === 'result') renderKidResult();
+      return;
+    }
+    var wrap = $('#pCalWrap');
+    if (wrap) { wrap.outerHTML = parentCalendarHTML(); bindParentCalendar(); }
+  }
+
+  // ---------- 날짜별 기록 확인 · 출력 완료 기록 추가/수정/삭제 (폰·아이패드 공용) ----------
+  var recEdit = null;
+  function dateLabelKo(dateStr) {
+    var p = String(dateStr || '').split('-');
+    if (p.length < 3) return dateStr;
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    if (isNaN(d.getTime())) return dateStr;
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + WEEK_KO[d.getDay()] + '요일';
+  }
+  function recTimeText(rec) {
+    var t = Number((rec && (rec.at || rec.updatedAt)) || 0);
+    if (!t) return '';
+    var d = new Date(t);
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad2n(d.getHours()) + ':' + pad2n(d.getMinutes());
+  }
+  function openDateRecord(dateStr) {
+    var rec = (S.history && typeof S.history === 'object') ? S.history[dateStr] : null;
+    var att = historyAttemptOf(rec);
+    var ci = (att && rec && typeof rec.ci === 'number' && rec.ci >= 0 && rec.ci < FLAT.length) ? rec.ci : S.ci;
+    recEdit = { date: dateStr, ci: ci, attempt: att || 1, has: !!att, rec: att ? rec : null };
+    renderDateRecordModal();
+  }
+  function renderDateRecordModal() {
+    if (!recEdit) return;
+    var r = recEdit, st = stepByCi(r.ci);
+    var attBtns = [1, 2, 3].map(function (n) {
+      return '<button type="button" class="rec-attbtn a' + n + (r.attempt === n ? ' on' : '') + '" data-recatt="' + n + '">' + n + '차' + (n === 3 ? ' <small>마지막</small>' : '') + '</button>';
+    }).join('');
+    var srcLine = '';
+    if (r.has) {
+      var isPrint = !r.rec || !r.rec.source || r.rec.source === 'print';
+      srcLine = '<div class="sm-sec"><div class="lbl">지금 기록</div><div class="rec-src">' + (isPrint ? '🖨️ 출력 완료로 기록됨' : '🎒 아이 모드에서 푼 기록') + (recTimeText(r.rec) ? ' · ' + recTimeText(r.rec) : '') + '</div></div>';
+    }
+    var inner = '<div class="sm-grab"></div>' +
+      '<div class="sm-head"><h3>📅 ' + dateLabelKo(r.date) + ' · ' + (r.has ? r.attempt + '차 완료' : '기록하기') + '</h3><button type="button" class="sm-close" id="recClose">✕</button></div>' +
+      '<div class="sm-body">' +
+      srcLine +
+      '<div class="sm-sec"><div class="lbl">단계</div><div class="rec-stage"><b>' + st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') + ' · ' + esc(st.chLabel) + '</b><span>' + st.no + ') ' + esc(st.title) + '</span></div><button type="button" class="sbtn" id="recPickStage">단계 바꾸기 ▾</button></div>' +
+      '<div class="sm-sec"><div class="lbl">몇 차에서 끝났어요?</div><div class="rec-att-opts">' + attBtns + '</div></div>' +
+      '</div>' +
+      '<div class="sm-foot"><span class="note">날짜 · 단계 · 차수만 기록해요</span>' +
+      (r.has ? '<button type="button" class="btn red" id="recDelete">삭제</button>' : '') +
+      '<button type="button" class="btn primary" id="recSave">' + (r.has ? '수정 저장' : '기록 저장') + '</button></div>';
+    openModal(inner);
+    var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
+    var back = $('#modalRoot .modal-back'); if (back) back.classList.add('sheetback');
+    if (window.innerWidth >= 900) { if (mEl) mEl.classList.add('center'); if (back) back.classList.add('center'); }
+    $('#recClose').addEventListener('click', function () { recEdit = null; closeModal(); });
+    $('#recPickStage').addEventListener('click', function () {
+      openPickerSheet({ ci: recEdit.ci, onPick: function (ci) { recEdit.ci = ci; renderDateRecordModal(); } });
+    });
+    $$('#modalRoot [data-recatt]').forEach(function (b) {
+      b.addEventListener('click', function () { recEdit.attempt = +b.getAttribute('data-recatt'); renderDateRecordModal(); });
+    });
+    $('#recSave').addEventListener('click', saveDateRecord);
+    var bd = $('#recDelete'); if (bd) bd.addEventListener('click', deleteDateRecord);
+  }
+  function saveDateRecord() {
+    if (!recEdit) return;
+    var r = recEdit;
+    if (!S.history || typeof S.history !== 'object') S.history = {};
+    var prev = S.history[r.date];
+    var now = Date.now();
+    var prevValid = historyAttemptOf(prev) > 0;
+    S.history[r.date] = {
+      attempt: r.attempt, done: true, ci: r.ci,
+      source: (prevValid && prev && prev.source) ? prev.source : (prevValid ? 'app' : 'print'),
+      at: (prevValid && prev && prev.at) ? prev.at : now,
+      updatedAt: now
+    };
+    save(); syncTouch();
+    var msg = dateLabelKo(r.date) + ' ' + r.attempt + '차 완료로 기록했어요';
+    recEdit = null; closeModal(); showToast(msg);
+    updateCalendarViews();
+  }
+  function deleteDateRecord() {
+    if (!recEdit) return;
+    var r = recEdit;
+    if (!window.confirm(dateLabelKo(r.date) + ' 기록을 삭제할까요?')) return;
+    if (!S.history || typeof S.history !== 'object') S.history = {};
+    S.history[r.date] = { deleted: true, updatedAt: Date.now() };
+    save(); syncTouch();
+    recEdit = null; closeModal(); showToast('기록을 삭제했어요');
+    updateCalendarViews();
+  }
+
 
   function renderKidResult() {
     var st = stepByCi(S.ci), best = S.records[stageKey()];
@@ -1559,7 +1790,7 @@
     var cls = res.ok ? 'perfect' : (res.wrong && res.wrong.length ? 'check' : 'miss');
     $('#screenKid').innerHTML = kidHeaderHTML(res.ms) + '<div class="kres ' + cls + '"><div class="maincard">' + main + '</div><div class="side">' + side + '</div></div>';
     bindKidHeader();
-    bindCalendar();
+    bindCalendar($('#screenKid'), renderKidResult);
     var bn = $('#btnNextAttempt'); if (bn) bn.addEventListener('click', function () { if (S.daily.attempt >= 3) return; S.daily.attempt++; save(); kid.phase = 'ready'; kid.res = null; stopKidTimer(); render(); });
     $$('[data-fix]').forEach(function (b) { b.addEventListener('click', function () { fixWrong(+b.getAttribute('data-fix')); }); });
   }
@@ -1586,6 +1817,350 @@
     return html + '</tbody></table>';
   }
 
+  // =========================================================
+  //  ☁️ 폰 · 아이패드 자동 동기화 (구글 Apps Script 백업 / Cloudflare Worker 호환)
+  // =========================================================
+  //  · history(날짜별 연산 달력)와 records(단계별 최고 기록)를 덮어쓰지 않고 병합한다.
+  //  · 구글:  GET  ?code&action=health | drive_meta | drive_load&app=math-daily&fileId=latest
+  //            POST { action:'drive_save', code, app:'math-daily', kind:'daily', expectedRev, summary, payload }
+  //  · Worker: GET /health, GET·POST /backup?app=math-daily (머리 X-Backup-Code)
+  //  · 주소·코드는 S(앱 기록)가 아닌 이 기기의 별도 키(mathDaily.sync.v1)에만 둔다.
+  var SYNC_KEY = 'mathDaily.sync.v1';
+  var SYNC_APP = 'math-daily';
+  var SYNC_DELAY = 2000;
+  var syncCfg = null, syncTimer = 0, syncBusy = false, syncLastPullAt = 0, syncStatus = '';
+
+  function syncStore() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null') || {}; } catch (e) { return {}; } }
+  function syncGet() { if (!syncCfg) syncCfg = syncStore(); return syncCfg; }
+  function syncWrite(patch) { syncCfg = Object.assign({}, syncStore(), patch || {}); try { localStorage.setItem(SYNC_KEY, JSON.stringify(syncCfg)); } catch (e) { } return syncCfg; }
+  function syncNormUrl(v) { var s = String(v == null ? '' : v).trim().replace(/\s+/g, ''); if (!s) return ''; if (!/^https?:\/\//i.test(s)) s = 'https://' + s.replace(/^\/+/, ''); return s; }
+  function syncBase() { var s = syncNormUrl(syncGet().url); return s.replace(/[?#].*$/, '').replace(/\/+$/, ''); }
+  function syncCode() { return String(syncGet().code || '').trim(); }
+  function syncReady() { return !!(syncBase() && syncCode()); }
+  function syncIsScript() { return /script\.google\.com|script\.googleusercontent\.com|\/macros\/s\//i.test(syncBase()); }
+  function syncFmt(v) {
+    var d = null;
+    if (typeof v === 'number' || /^\d+$/.test(String(v || ''))) d = new Date(Number(v));
+    else d = v ? new Date(v) : null;
+    if (!d || isNaN(d.getTime())) return '—';
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + pad2n(d.getHours()) + ':' + pad2n(d.getMinutes());
+  }
+  function syncSummary() {
+    var h = (S.history && typeof S.history === 'object') ? S.history : {};
+    var days = 0;
+    Object.keys(h).forEach(function (k) { if (historyAttemptOf(h[k])) days++; });
+    var b = S.records && typeof S.records === 'object' ? Object.keys(S.records).length : 0;
+    return '완료 ' + days + '일 · 최고 기록 ' + b + '개';
+  }
+  function syncPayload() { return { app: SYNC_APP, v: 36, history: S.history || {}, records: S.records || {} }; }
+  function syncStable(v) {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
+    if (Array.isArray(v)) return '[' + v.map(syncStable).join(',') + ']';
+    return '{' + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ':' + syncStable(v[k]); }).join(',') + '}';
+  }
+  function syncHash(s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16) + '-' + s.length; }
+  function syncSig() { return syncHash(syncStable(syncPayload())); }
+  function syncErrText(code) {
+    var c = String(code || '');
+    if (/지원하지 않는 앱|unsupported/i.test(c)) return '통합 백업 스크립트에 일일연산이 아직 없어요 — 새 스크립트(APP_FOLDERS에 math-daily 추가)로 다시 배포해 주세요';
+    if (c === 'unauthorized') return '백업 코드가 맞지 않아요';
+    if (c === 'bad_app') return 'Worker가 math-daily를 아직 모릅니다 — 구글 백업 주소를 넣거나 Worker를 새 버전으로 올려 주세요';
+    if (c === 'unknown_action') return '웹 앱이 이 기능을 모릅니다 — 통합 백업 스크립트를 새로 배포해 주세요';
+    if (c === 'no_code_configured') return 'Worker에 백업 코드(secret)가 비어 있어요';
+    if (c === 'empty') return '저장된 백업이 없어요';
+    return '동기화 오류' + (c ? ' · ' + c : '');
+  }
+  function syncFailMsg(e) {
+    var m = String((e && e.message) || e || '');
+    if (/failed to fetch|networkerror|load failed|err_|timed out/i.test(m)) return '인터넷과 주소를 확인해 주세요 (연결 안 됨)';
+    return m || '알 수 없는 오류';
+  }
+  function syncShow(msg, bad) {
+    syncStatus = msg;
+    var el = $('#syncState'); if (!el) return;
+    el.textContent = msg; el.className = 'sync-state' + (bad ? ' bad' : (syncReady() ? ' ok' : ''));
+  }
+  function syncReadInputs() {
+    var u = $('#syncUrl'), c = $('#syncCode');
+    if (!u && !c) return;
+    var url = u ? syncNormUrl(u.value) : String(syncGet().url || '');
+    var code = c ? String(c.value || '').trim() : String(syncGet().code || '');
+    if (u && u.value !== url) u.value = url;
+    syncWrite({ url: url, code: code });
+  }
+  function syncSyncUI() {
+    var u = $('#syncUrl'), c = $('#syncCode');
+    var cfg = syncGet();
+    if (u) u.value = String(cfg.url || '');
+    if (c) c.value = String(cfg.code || '');
+    var el = $('#syncState'); if (!el) return;
+    var msg = !syncReady() ? '웹 앱 URL과 백업 코드를 넣으면 폰·아이패드 기록이 자동으로 합쳐져요'
+      : (cfg.lastAt ? '마지막 동기화 ' + syncFmt(cfg.lastAt) + (cfg.lastSummary ? ' · ' + cfg.lastSummary : '') : '아직 동기화한 적 없어요 — 연결 확인을 눌러 보세요');
+    el.textContent = msg; el.className = 'sync-state' + (syncReady() ? ' ok' : '');
+  }
+  function bindSyncSettings() {
+    var u = $('#syncUrl'), c = $('#syncCode');
+    if (u) u.addEventListener('change', function () { syncReadInputs(); syncTouch(); });
+    if (c) {
+      c.addEventListener('change', function () { syncReadInputs(); syncTouch(); });
+      c.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); syncReadInputs(); syncTouch(); } });
+    }
+    var bchk = $('#btnSyncCheck'); if (bchk) bchk.addEventListener('click', syncCheck);
+    var bnow = $('#btnSyncNow'); if (bnow) bnow.addEventListener('click', function () {
+      syncReadInputs();
+      if (!syncReady()) { showToast('웹 앱 URL과 백업 코드를 먼저 넣어 주세요'); return; }
+      syncFull(false);
+    });
+    var bpull = $('#btnSyncPull'); if (bpull) bpull.addEventListener('click', function () {
+      syncReadInputs();
+      if (!syncReady()) { showToast('웹 앱 URL과 백업 코드를 먼저 넣어 주세요'); return; }
+      syncPullMerge(false);
+    });
+    syncSyncUI();
+  }
+
+  // --- 서버 ---
+  function syncScriptGet(params) {
+    var q = Object.assign({ code: syncCode() }, params || {});
+    var qs = Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&');
+    return fetch(syncBase() + '?' + qs, { cache: 'no-store', redirect: 'follow' }).then(function (res) {
+      return res.text().then(function (raw) {
+        if (!res.ok) throw new Error('구글 응답 오류 (' + res.status + ')');
+        var data = null; try { data = JSON.parse(raw); } catch (e) { data = null; }
+        if (!data) throw new Error('웹 앱이 JSON이 아닌 응답을 보냈어요 — 배포 주소·접근 권한(모든 사용자)을 확인해 주세요');
+        if (data.ok === false) throw new Error(syncErrText(data.error));
+        return data;
+      });
+    });
+  }
+  function syncWorkerGet(path, withCode) {
+    var opt = { cache: 'no-store' };
+    if (withCode) opt.headers = { 'X-Backup-Code': syncCode() };
+    return fetch(syncBase() + path, opt).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (data) { return { status: res.status, data: data }; });
+    });
+  }
+  async function syncCheck() {
+    syncReadInputs();
+    if (!syncReady()) { syncShow('웹 앱 URL과 백업 코드를 넣어 주세요', true); return; }
+    syncShow('연결 확인 중…', false);
+    try {
+      if (syncIsScript()) {
+        var h = await syncScriptGet({ action: 'health' });
+        var apps = Array.isArray(h.apps) ? h.apps : [];
+        if (apps.indexOf(SYNC_APP) < 0) { syncShow('연결은 됐지만 통합 백업 스크립트에 일일연산이 아직 없어요 — 새 스크립트로 다시 배포해 주세요', true); return; }
+        var m = await syncScriptGet({ action: 'drive_meta', app: SYNC_APP });
+        if (m && m.exists) {
+          syncWrite({ lastRev: Number(m.rev || 0), lastAt: new Date(Number(m.savedAt || Date.now())).toISOString(), lastFileName: String(m.fileName || ''), lastSummary: String(m.summary || '') });
+          syncShow('연결됨 · 드라이브 마지막 백업 ' + syncFmt(m.savedAt) + (m.summary ? ' (' + m.summary + ')' : ''), false);
+        } else {
+          syncShow('연결됨 · 아직 드라이브에 일일연산 백업이 없어요', false);
+        }
+      } else {
+        var hh = await syncWorkerGet('/health', false);
+        if (!hh.data || hh.data.ok !== true) throw new Error('Worker에 연결할 수 없어요');
+        if (!hh.data.hasCode) { syncShow('Worker는 살아 있지만 BACKUP_CODE(secret)가 비어 있어요', true); return; }
+        var g = await syncWorkerGet('/backup?app=' + SYNC_APP, true);
+        if (g.status === 401) { syncShow('백업 코드가 Worker의 BACKUP_CODE와 달라요', true); return; }
+        if (g.data && g.data.ok === false && g.data.error) { syncShow(syncErrText(g.data.error), true); return; }
+        if (g.status === 200 && g.data && g.data.payload) {
+          syncWrite({ lastAt: g.data.savedAt || new Date().toISOString(), lastSummary: String(g.data.summary || '') });
+          syncShow('연결됨 · Worker 마지막 백업 ' + syncFmt(g.data.savedAt), false);
+        } else if (g.status === 404) {
+          syncShow('연결됨 · 아직 Worker에 백업이 없어요', false);
+        } else {
+          throw new Error((g.data && g.data.error) || ('HTTP ' + g.status));
+        }
+      }
+    } catch (e) { syncShow('연결 실패 · ' + syncFailMsg(e), true); }
+  }
+  async function syncFetchRemote() {
+    if (syncIsScript()) {
+      var d = await syncScriptGet({ action: 'drive_load', app: SYNC_APP, fileId: 'latest' });
+      if (!d || !d.exists || !d.payload) return null;
+      return { payload: d.payload, rev: Number(d.rev || 0), savedAt: d.savedAt, fileName: String(d.fileName || '') };
+    }
+    var g = await syncWorkerGet('/backup?app=' + SYNC_APP, true);
+    if (g.status === 404) return null;
+    if (g.status === 401) throw new Error(syncErrText('unauthorized'));
+    if (g.data && g.data.ok === false && g.data.error) throw new Error(syncErrText(g.data.error));
+    if (g.status !== 200 || !g.data || !g.data.payload) throw new Error('HTTP ' + g.status);
+    return { payload: g.data.payload, rev: Number(g.data.rev || 0), savedAt: g.data.savedAt, fileName: '' };
+  }
+  async function syncPushRemote(payload, remote) {
+    var summary = syncSummary();
+    if (syncIsScript()) {
+      for (var attempt = 0; attempt < 3; attempt++) {
+        var body = { action: 'drive_save', code: syncCode(), app: SYNC_APP, kind: 'daily', expectedRev: remote ? Number(remote.rev || 0) : 0, summary: summary, payload: payload };
+        if (attempt >= 2) body.force = true;
+        var res = await fetch(syncBase(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
+        var raw = await res.text(); var data = null; try { data = JSON.parse(raw); } catch (e) { data = null; }
+        if (!data) throw new Error('웹 앱 응답을 읽지 못했어요 — 배포 주소를 확인해 주세요');
+        if (data.ok === false && data.error === 'conflict' && attempt < 2) {
+          // 다른 기기가 먼저 올렸다 → 최신본을 내려받아 합쳐 다시 올린다
+          var latest = await syncFetchRemote();
+          if (latest) { applyRemoteMerge(latest.payload); payload = syncPayload(); remote = latest; summary = syncSummary(); }
+          continue;
+        }
+        if (data.ok === false) throw new Error(syncErrText(data.error));
+        return { rev: Number(data.rev || 0), fileName: String(data.fileName || ''), savedAt: data.savedAt };
+      }
+      throw new Error('드라이브에 저장하지 못했어요');
+    }
+    var g = await fetch(syncBase() + '/backup?app=' + SYNC_APP, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Backup-Code': syncCode() },
+      body: JSON.stringify({ savedAt: new Date().toISOString(), summary: summary, payload: payload })
+    });
+    var gd = null; try { gd = await g.json(); } catch (e) { gd = null; }
+    if (g.status !== 200 || !gd || gd.ok !== true) throw new Error(syncErrText((gd && gd.error) || ('HTTP ' + g.status)));
+    return { rev: 0, fileName: '', savedAt: gd.savedAt };
+  }
+
+  // --- 병합 ---
+  function histUpdOf(r) { return Number((r && (r.updatedAt != null ? r.updatedAt : r.at)) || 0) || 0; }
+  function pickHistoryRecord(a, b) {
+    if (!a && !b) return null;
+    if (!a) return b;
+    if (!b) return a;
+    var ua = histUpdOf(a), ub = histUpdOf(b), win, lose;
+    if (ub > ua) { win = b; lose = a; }
+    else if (ua > ub) { win = a; lose = b; }
+    else {
+      var aa = historyAttemptOf(a), ab = historyAttemptOf(b);
+      if (ab && (!aa || ab < aa)) { win = b; lose = a; }
+      else if (aa && ab && ab === aa && a.ci == null && b.ci != null) { win = b; lose = a; }
+      else { win = a; lose = b; }
+    }
+    var rec = Object.assign({}, win);
+    if (rec.deleted !== true && rec.ci == null && lose && lose.deleted !== true && lose.ci != null) rec.ci = lose.ci;
+    return rec;
+  }
+  function mergeHistoryMaps(local, remote) {
+    var out = {}, changed = false;
+    var keys = {};
+    Object.keys(local || {}).forEach(function (k) { keys[k] = 1; });
+    Object.keys(remote || {}).forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).sort().forEach(function (k) {
+      var a = local ? local[k] : null, b = remote ? remote[k] : null;
+      var win = pickHistoryRecord(a, b);
+      if (win) out[k] = win;
+      if (JSON.stringify(out[k] || null) !== JSON.stringify(a || null)) changed = true;
+    });
+    return { map: out, changed: changed };
+  }
+  function mergeRecordMaps(local, remote) {
+    var out = {}, changed = false;
+    var keys = {};
+    Object.keys(local || {}).forEach(function (k) { keys[k] = 1; });
+    Object.keys(remote || {}).forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).sort().forEach(function (k) {
+      var a = local ? local[k] : null, b = remote ? remote[k] : null;
+      var win = a;
+      if (!a) win = b;
+      else if (b) {
+        var am = Number(a.ms), bm = Number(b.ms);
+        if (isFinite(bm) && bm > 0 && (!(am > 0) || bm < am)) win = b;
+        else if (am === bm && a.date && b.date && String(b.date) < String(a.date)) win = b;
+      }
+      if (win) out[k] = { ms: Number(win.ms) || 0, date: win.date || '' };
+      if (JSON.stringify(out[k] || null) !== JSON.stringify(a || null)) changed = true;
+    });
+    return { map: out, changed: changed };
+  }
+  function applyRemoteMerge(payload) {
+    if (!payload || typeof payload !== 'object') return false;
+    var rh = (payload.history && typeof payload.history === 'object') ? payload.history : {};
+    var rr = (payload.records && typeof payload.records === 'object') ? payload.records : {};
+    var mh = mergeHistoryMaps(S.history || {}, rh);
+    var mr = mergeRecordMaps(S.records || {}, rr);
+    if (!mh.changed && !mr.changed) return false;
+    S.history = mh.map; S.records = mr.map;
+    save();
+    return true;
+  }
+  function refreshAfterSync(changed) {
+    if (!changed) return;
+    if (S.mode === 'parent') {
+      if ($('#screenParent')) renderParent();
+      return;
+    }
+    if (S.mode !== 'kid') return;
+    if (!$('#screenKid') || $('#screenKid .ksmall')) return;
+    if (kid.phase === 'solve') return; // 풀이 중에는 화면을 가만히 둔다 (다음 화면부터 반영)
+    if (kid.phase === 'result' && (kid.res || (S.daily && S.daily.results.length))) {
+      if (kid.res) renderKidResult(); else { var keep = calView; enterKidView(); calView = keep; }
+    } else {
+      renderKidReady();
+    }
+  }
+
+  // --- 전체 동기화: 내려받아 병합 → 필요하면 올리기 ---
+  async function syncFull(quiet) {
+    if (syncBusy) return { ok: false, busy: true };
+    if (!syncReady()) return { ok: false, error: 'not_ready' };
+    syncBusy = true;
+    try {
+      var remote = await syncFetchRemote();
+      var changed = remote ? applyRemoteMerge(remote.payload) : false;
+      if (changed) refreshAfterSync(true);
+      var merged = syncPayload();
+      var needPush = !remote || syncStable({ history: remote.payload.history || {}, records: remote.payload.records || {} }) !== syncStable({ history: merged.history, records: merged.records });
+      var res = null;
+      if (needPush) res = await syncPushRemote(merged, remote);
+      var upd = { sig: syncSig(), lastAt: new Date().toISOString(), lastSummary: syncSummary() };
+      if (res) { if (res.rev) upd.lastRev = res.rev; if (res.fileName) upd.lastFileName = res.fileName; }
+      syncWrite(upd);
+      syncShow('동기화됨 · ' + syncSummary() + ' · ' + syncFmt(upd.lastAt), false);
+      if (!quiet) showToast('☁️ 동기화했어요 · ' + syncSummary());
+      syncLastPullAt = Date.now();
+      return { ok: true, pushed: needPush, changed: changed };
+    } catch (e) {
+      syncShow('동기화 실패 · ' + syncFailMsg(e), true);
+      if (!quiet) showToast('동기화 실패 · ' + syncFailMsg(e));
+      return { ok: false, error: syncFailMsg(e) };
+    } finally { syncBusy = false; }
+  }
+  async function syncPullMerge(quiet) {
+    if (syncBusy) return { ok: false, busy: true };
+    if (!syncReady()) return { ok: false, error: 'not_ready' };
+    syncBusy = true;
+    try {
+      var remote = await syncFetchRemote();
+      if (!remote) {
+        if (!quiet) { showToast('내려받을 백업이 아직 없어요'); }
+        syncShow('백업이 아직 없어요', false);
+        return { ok: true, empty: true };
+      }
+      var changed = applyRemoteMerge(remote.payload);
+      if (changed) refreshAfterSync(true);
+      var upd = { sig: syncSig(), lastAt: new Date().toISOString(), lastSummary: syncSummary() };
+      if (remote.rev) upd.lastRev = remote.rev;
+      if (remote.fileName) upd.lastFileName = remote.fileName;
+      syncWrite(upd);
+      syncShow('불러오기 완료 · ' + syncSummary(), false);
+      if (!quiet) showToast(changed ? '백업을 합쳤어요 · ' + syncSummary() : '이미 최신 기록이에요');
+      return { ok: true, changed: changed };
+    } catch (e) {
+      syncShow('불러오기 실패 · ' + syncFailMsg(e), true);
+      if (!quiet) showToast('불러오기 실패 · ' + syncFailMsg(e));
+      return { ok: false, error: syncFailMsg(e) };
+    } finally { syncBusy = false; }
+  }
+  // 기록이 바뀌면 2초 디바운스 뒤 자동 동기화(내려받아 병합 → 올리기)
+  function syncTouch() {
+    if (!syncReady()) return;
+    if (syncSig() === String(syncGet().sig || '')) return;
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () { syncTimer = 0; syncFull(true); }, SYNC_DELAY);
+  }
+  // 앱 열기 · 다시 포커스 · 홈 화면으로 복귀할 때 내려받기·병합
+  function syncAutoPull() {
+    if (!syncReady() || syncBusy) return;
+    var now = Date.now(); if (now - syncLastPullAt < 4000) return;
+    syncLastPullAt = now;
+    syncFull(true);
+  }
+
   // ---------- 키보드 ----------
   document.addEventListener('keydown', function (e) {
     if (S.mode !== 'kid' || !$('#screenKid') || kid.phase !== 'solve') return;
@@ -1600,6 +2175,7 @@
   });
   window.addEventListener('resize', function () {
     if (kid.phase === 'solve') { var e = kid.entries[kid.cur]; if (e && e.ui === 'vgrid') updateVLine(); }
+    ensureKidLayout();
   });
   // iOS/iPadOS Safari 두 번 탭 확대·핀치 줌 방지
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
@@ -1613,12 +2189,15 @@
   }
   syncAppHeight();
   window.addEventListener('resize', syncAppHeight);
-  window.addEventListener('orientationchange', function () { syncAppHeight(); setTimeout(syncAppHeight, 150); setTimeout(syncAppHeight, 450); });
+  window.addEventListener('orientationchange', function () { syncAppHeight(); ensureKidLayout(); setTimeout(function () { syncAppHeight(); ensureKidLayout(); }, 150); setTimeout(function () { syncAppHeight(); ensureKidLayout(); }, 450); });
   if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', syncAppHeight);
+    window.visualViewport.addEventListener('resize', function () { syncAppHeight(); ensureKidLayout(); });
     window.visualViewport.addEventListener('scroll', syncAppHeight);
   }
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) syncAppHeight(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { syncAppHeight(); ensureKidLayout(); syncAutoPull(); } });
+  window.addEventListener('focus', syncAutoPull);
+  window.addEventListener('pageshow', function () { syncAppHeight(); ensureKidLayout(); syncAutoPull(); });
+  window.addEventListener('load', function () { syncAppHeight(); ensureKidLayout(); syncAutoPull(); });
 
   window.MDApp = {
     go: function (ci) { stopKidTimer(); S.mode = 'parent'; S.ci = ci; S.code = MD.makeCode(ci); S.view = 'worksheet'; save(); render(); },
@@ -1646,8 +2225,13 @@
       kid.clockTouched = true; redrawClock();
     },
     setHandMode: function (mode) { if (kid.clock) { kid.clock.mode = mode; redrawClock(); } },
-    find: function (q) { return FLAT.filter(function (f) { return f.title.indexOf(q) >= 0; }).map(function (f) { return f.ci; }); }
+    find: function (q) { return FLAT.filter(function (f) { return f.title.indexOf(q) >= 0; }).map(function (f) { return f.ci; }); },
+    data: function () { return JSON.parse(JSON.stringify(S)); },
+    sync: function () {
+      return { ready: syncReady, get: syncGet, write: syncWrite, check: syncCheck, full: syncFull, pull: syncPullMerge, merge: applyRemoteMerge, payload: syncPayload, touch: syncTouch, sig: syncSig, isScript: syncIsScript, autoPull: syncAutoPull };
+    }
   };
   try { updatePrintSheet(); } catch (e) { }
   render();
+  setTimeout(syncAutoPull, 600);
 })();

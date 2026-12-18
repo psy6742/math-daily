@@ -97,16 +97,37 @@
     var t = ans.total;
     return Math.abs(total - t.n / t.d) < 1e-6;
   }
+  // v3.6: 답에 실제로 필요한 기호만 돌려준다 — 불필요한 '/'·빈칸(␣) 버튼 제거.
+  //   num   : 소수점(.)이 답에 있을 때만 '.'
+  //   rem   : '⋯' (+ 소수 답이면 '.')
+  //   series: 쉼표, 분수가 섞인 답이면 '/' , 소수 답이면 '.'
+  //   ratio2: ':'  /  time: ':', '시', '분'  /  custom: 답 문자열에 들어 있는 '/'·'×'·','·'.'
   function extraKeys(ans) {
     if (!ans) return [];
+    var html = String(ans.html == null ? '' : ans.html);
+    var hasDot = html.indexOf('.') >= 0;
     switch (ans.k) {
-      case 'num': return ['/', '.', ' '];
-      case 'rem': return ['⋯', '.', ' '];
+      case 'num': return hasDot ? ['.'] : [];
+      case 'rem': { var rr = ['⋯']; if (hasDot) rr.push('.'); return rr; }
       case 'sym': return ['<', '>', '='];
-      case 'series': return [',', '/', '.', ' '];
-      case 'ratio2': return [':', '/'];
+      case 'series': {
+        var s = [];
+        if (html.indexOf(',') >= 0) s.push(',');
+        // 분수 모양으로 답하는 문제(예: 비율을 분수·소수로)에서만 '/'
+        if (/class="(?:fr|mx)"/.test(html)) s.push('/');
+        if (hasDot) s.push('.');
+        return s;
+      }
+      case 'ratio2': return [':'];
       case 'time': return [':', '시', '분'];
-      case 'custom': return ['/', '×', ',', ' '];
+      case 'custom': {
+        var c = [];
+        if (html.indexOf('/') >= 0) c.push('/');
+        if (html.indexOf('×') >= 0) c.push('×');
+        if (html.indexOf(',') >= 0) c.push(',');
+        if (hasDot) c.push('.');
+        return c;
+      }
       case 'unit': return [];
       case 'grid': return [];
       case 'clock': return [];
@@ -116,7 +137,7 @@
   function placeholderFor(ans) {
     if (!ans) return '';
     switch (ans.k) {
-      case 'num': return '/ · . 로 분수·소수 입력';
+      case 'num': return '답을 숫자로 쓰세요';
       case 'rem': return '몫 ⋯ 나머지';
       case 'sym': return '<, >, = 중 하나를 고르세요';
       case 'series': return '쉼표로 차례대로 쓰세요';
