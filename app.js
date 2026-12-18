@@ -7,11 +7,16 @@
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
   // ---------- 교육과정 평탄화 ----------
+  // 단원 표시: 교과서 단원 번호를 붙여 "6. 덧셈과 뺄셈(3)" 형태로 (보충학습은 번호 없이)
+  function chLabelOf(ch) {
+    if (!ch) return '';
+    return (ch.no ? ch.no + '. ' : '') + (ch.title || '');
+  }
   var FLAT = [];
   CURRICULUM.forEach(function (g) {
     g.chapters.forEach(function (ch) {
       ch.steps.forEach(function (st) {
-        FLAT.push({ ci: FLAT.length, grade: g.grade, sem: g.sem, ch: ch.no, chTitle: ch.title, no: st.no, title: st.title, ins: st.ins, gen: st.gen, p: st.p || {} });
+        FLAT.push({ ci: FLAT.length, grade: g.grade, sem: g.sem, ch: ch.no, chTitle: ch.title, chLabel: chLabelOf(ch), no: st.no, title: st.title, ins: st.ins, gen: st.gen, p: st.p || {} });
       });
     });
   });
@@ -75,7 +80,7 @@
   }
   function sheetHeadHTML(st, code) {
     return '<div class="ws-head">' +
-      '<div class="ws-line1"><span class="ws-grade">' + st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') + '</span><span class="ws-sep">·</span><span class="ws-chapter">' + esc(st.chTitle) + '</span>' +
+      '<div class="ws-line1"><span class="ws-grade">' + st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') + '</span><span class="ws-sep">·</span><span class="ws-chapter">' + esc(st.chLabel) + '</span>' +
       '<span class="ws-code">No. <b>#' + code + '</b></span></div>' +
       '<div class="ws-line2"><span class="ws-step">' + st.no + ') ' + esc(st.title) + '</span></div>' +
       '<div class="ws-ins">' + esc(st.ins) + '</div>' +
@@ -142,7 +147,7 @@
     var cnt = isGrid(st) ? '10×10칸 1세트 · A4 가로 한 장' : '10문제 · A4 한 장';
     return '<div class="ph-body">' +
       '<section class="selbar">' +
-      '<div class="sb-top"><span class="sg"><b>' + st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') + '</b> · ' + esc(st.chTitle) + '</span>' +
+      '<div class="sb-top"><span class="sg"><b>' + st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') + '</b> · ' + esc(st.chLabel) + '</span>' +
       '<button class="chgbtn" id="btnPick">바꾸기 <span>▾</span></button></div>' +
       '<div class="st"><em>' + st.no + ')</em>' + esc(st.title) + '</div>' +
       '<div class="si">' + esc(st.ins) + '</div>' +
@@ -176,7 +181,7 @@
     var grp = CURRICULUM.filter(function (g) { return g.grade === pk.grade && g.sem === pk.sem; })[0];
     var chs = grp ? grp.chapters : [];
     if (chs.length && !chs.some(function (c) { return c.no === pk.ch; })) pk.ch = chs[0].no;
-    var chHTML = chs.map(function (c) { return '<button class="chip soft' + (c.no === pk.ch ? ' on' : '') + '" data-pc="' + c.no + '">' + esc(c.title) + '</button>'; }).join('');
+    var chHTML = chs.map(function (c) { return '<button class="chip soft' + (c.no === pk.ch ? ' on' : '') + '" data-pc="' + c.no + '">' + esc(chLabelOf(c)) + '</button>'; }).join('');
     var ch = chs.filter(function (c) { return c.no === pk.ch; })[0] || chs[0];
     var rows = (ch ? ch.steps : []).map(function (s) {
       var ci = FLAT.map(function (f) { return f; }).filter(function (f) { return f.grade === pk.grade && f.sem === pk.sem && f.ch === ch.no && f.no === s.no; })[0];
@@ -240,7 +245,7 @@
       (recent ? '<div class="recent"><span style="font-size:10.5px;color:var(--ink3);align-self:center;font-weight:700">최근 문제지</span>' + recent + '</div>' : '') +
       '</div>' +
       '<div class="card" style="padding:12px 12px 4px">' +
-      '<div class="pc-head"><span class="setno">#' + S.code + '</span><span class="meta">' + st.grade + '학년 ' + (st.sem === 3 ? '보충' : st.sem + '학기') + ' · ' + esc(st.chTitle) + ' · ' + st.no + ') ' + esc(st.title) + '</span></div>' +
+      '<div class="pc-head"><span class="setno">#' + S.code + '</span><span class="meta">' + st.grade + '학년 ' + (st.sem === 3 ? '보충' : st.sem + '학기') + ' · ' + esc(st.chLabel) + ' · ' + st.no + ') ' + esc(st.title) + '</span></div>' +
       '<div class="ans-info">' + (isGrid(st) ? '표 전체의 정답이에요.' : '1~10번 정답과 풀이예요.') + ' 이 화면은 종이로 인쇄되지 않아요.</div>' +
       '<div class="ans-list">' + rows + '</div></div></div>';
   }
@@ -293,7 +298,7 @@
       '<div class="set-row"><button class="sbtn green" id="btnExport">⬇️ 내보내기</button><button class="sbtn" id="btnImport">⬆️ 불러오기</button><input type="file" id="importFile" accept=".json,application/json,text/plain" hidden></div></div>' +
       '<div class="set-block"><h4>🎒 오늘의 도전</h4><p>아이의 오늘 도전 기록(차수·결과)을 처음부터 다시 시작하게 해요. 단계별 최고 기록은 그대로 남아요.</p>' +
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px">일일 연산 챌린지 v3.4 · 기기 localStorage에만 저장 · 서버로 보내는 정보 없음 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>'
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px">일일 연산 챌린지 v3.4.1 · 기기 localStorage에만 저장 · 서버로 보내는 정보 없음 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>'
     );
     $('#setClose').addEventListener('click', closeModal);
     $('#btnExport').addEventListener('click', exportData);
@@ -764,11 +769,10 @@
       var msgs = { boxes: '빈칸을 눌러 차례로 숫자를 쓰세요', frac: '위(분자)·아래(분모) 칸에 숫자만', mixed: '자연수·분자·분모 칸에 숫자만', fracs: '각 분수의 위·아래 칸에 숫자만', vgrid: '칸을 눌러 자리를 고르고 숫자 입력', vdiv: '몫 칸(과 ⋯ 나머지 칸)에 숫자 입력' };
       extraHTML = '<span class="ph">' + (msgs[e.ui] || '') + '</span>';
     }
-    var clears = '<div class="kclears"><button type="button" data-key="back">⌫ 하나 지우기</button><button type="button" data-key="clear" class="clearall">전체 지우기</button></div>';
-    var keys = '';
+    var keys = '<button type="button" class="clearall" data-key="clear">전체 지우기</button>';
     [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) { keys += '<button type="button" data-key="' + n + '">' + n + '</button>'; });
-    keys += '<button type="button" data-key="0" style="grid-column:1 / span 2">0</button><button type="button" class="ok" data-key="ok">확인 ↵</button>';
-    return '<div class="kextra" id="kExtra">' + extraHTML + '</div>' + clears + '<div class="kkeys">' + keys + '</div>';
+    keys += '<button type="button" data-key="0">0</button><button type="button" class="delkey" data-key="back">⌫ 하나 지우기</button><button type="button" class="ok" data-key="ok">확인 ↵</button>';
+    return '<div class="kextra" id="kExtra">' + extraHTML + '</div>' + '<div class="kkeys k5">' + keys + '</div>';
   }
   function hintFor(st, p, e) {
     var ans = (p && p.ans) || {};
@@ -799,7 +803,7 @@
       stage += '<span class="st' + cls + '">' + inner + '</span>';
     });
     var tval = kid.phase === 'solve' ? fmtTime(elapsedNow()) : (kid.phase === 'ready' ? fmtTime(0) : fmtTime(resMs || 0));
-    var stInfo = st.grade + '학년 ' + (st.sem === 3 ? '보충' : st.sem + '학기') + ' · ' + esc(st.chTitle) + ' · ' + st.no + ') ' + esc(st.title);
+    var stInfo = st.grade + '학년 ' + (st.sem === 3 ? '보충' : st.sem + '학기') + ' · ' + esc(st.chLabel) + ' · ' + st.no + ') ' + esc(st.title);
     return '<header class="khead">' +
       '<div class="kbrand"><img class="logo" src="assets/icon-180.png" alt=""><div><strong>일일 연산 챌린지</strong>' +
       '<button type="button" class="kstagesel" id="btnKidPick"><span class="kstxt">' + stInfo + '</span><b class="kschg">단계 바꾸기 ▾</b></button></div></div>' +
@@ -824,7 +828,7 @@
     $('#screenKid').innerHTML = kidHeaderHTML(0) +
       '<div class="kready"><div class="readycard">' +
       '<div class="ready-badge">🎒 오늘의 연산 · ' + att + '차 도전' + (att === 3 ? ' (마지막)' : '') + '</div>' +
-      '<div class="ready-grade">' + st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') + ' · ' + esc(st.chTitle) + '</div>' +
+      '<div class="ready-grade">' + st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') + ' · ' + esc(st.chLabel) + '</div>' +
       '<div class="ready-title">' + st.no + ') ' + esc(st.title) + '</div>' +
       '<div class="ready-inst">' + esc(st.ins) + '</div>' +
       '<div class="ready-note">▶ 시작하기를 누르면 ' + gridNote + ' 그때부터 <b>걸린 시간</b>이 재져요.<br>설정으로 나가지 않고도 위 <b>단계 바꾸기</b>로 학년·학기·단원·유형을 바로 고를 수 있어요.</div>' +
@@ -1235,12 +1239,11 @@
       pauseCoverHTML() +
       '</main>' +
       '<aside class="kpanel kpad"><div class="kextra"><span class="ph">칸을 먼저 누르세요</span></div>' +
-      '<div class="kclears"><button type="button" data-gkey="back">⌫ 하나 지우기</button><button type="button" data-gkey="clear" class="clearall">전체 지우기</button></div>' +
-      '<div class="kkeys" id="gKeys"></div><div class="khint">선택한 칸: <b id="gSel">없음</b></div></aside>' +
+      '<div class="kkeys k5" id="gKeys"></div><div class="khint">선택한 칸: <b id="gSel">없음</b></div></aside>' +
       '</div>';
-    var keys = '';
+    var keys = '<button type="button" class="clearall" data-gkey="clear">전체 지우기</button>';
     [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) { keys += '<button type="button" data-gkey="' + n + '">' + n + '</button>'; });
-    keys += '<button type="button" data-gkey="0" style="grid-column:1 / span 2">0</button><button type="button" class="ok" data-gkey="ok">채점</button>';
+    keys += '<button type="button" data-gkey="0">0</button><button type="button" class="delkey" data-gkey="back">⌫ 하나 지우기</button><button type="button" class="ok" data-gkey="ok">채점</button>';
     $('#gKeys').innerHTML = keys;
     $$('#gridKid button[data-cell]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -1546,7 +1549,7 @@
       badges += '<span class="badge">⏱ ' + fmtTime(res.ms) + '</span><span class="badge">정답 ' + res.correct + '/' + total + '</span>';
     }
     side = '<div class="sidecard"><h4>오늘의 도전</h4><div class="tl">' + tl + '</div></div>' +
-      '<div class="sidecard"><h4>이 단계 최고 기록</h4><div class="bigbest"><div><div class="lb">🏆 ' + st.grade + '학년 · ' + esc(st.title) + '</div><div class="lv">' + (best ? fmtBest(best.ms) : '—') + '</div></div><div class="ls">' + (best ? '만점을 받았을 때만 기록이 바뀌어요' : '모두 맞히면 첫 기록이 생겨요') + '</div></div><div class="badges" style="margin-top:10px">' + badges + '</div><div class="note">같은 단계(학년·학기·단원·세부 유형) 안에서만 최고 기록을 견줘요. 오답을 정정해 만점이 되어도 똑같이 인정해요.</div></div>' +
+      '<div class="sidecard"><h4>이 단계 최고 기록</h4><div class="bigbest"><div><div class="lb">🏆 ' + st.grade + '학년 · ' + esc(st.chLabel) + '</div><div class="lv">' + (best ? fmtBest(best.ms) : '—') + '</div></div><div class="ls">' + st.no + ') ' + esc(st.title) + '</div></div><div class="badges" style="margin-top:7px">' + badges + '</div><div class="note">같은 단계(학년·학기·단원·세부 유형) 안에서만 최고 기록을 견줘요. 오답을 정정해 만점이 되어도 똑같이 인정해요.</div></div>' +
       calendarCardHTML();
 
     var cls = res.ok ? 'perfect' : (res.wrong && res.wrong.length ? 'check' : 'miss');
@@ -1597,6 +1600,21 @@
   // iOS/iPadOS Safari 두 번 탭 확대·핀치 줌 방지
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+
+  // 화면 높이: 아이패드 사파리·홈 화면 PWA에서 100vh가 실제 보이는 영역보다 커서 하단이 잘리던 문제 대응
+  function syncAppHeight() {
+    var vv = window.visualViewport;
+    var h = Math.round((vv && vv.height) ? vv.height : window.innerHeight);
+    if (h > 0) document.documentElement.style.setProperty('--app-h', h + 'px');
+  }
+  syncAppHeight();
+  window.addEventListener('resize', syncAppHeight);
+  window.addEventListener('orientationchange', function () { syncAppHeight(); setTimeout(syncAppHeight, 150); setTimeout(syncAppHeight, 450); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncAppHeight);
+    window.visualViewport.addEventListener('scroll', syncAppHeight);
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) syncAppHeight(); });
 
   window.MDApp = {
     go: function (ci) { stopKidTimer(); S.mode = 'parent'; S.ci = ci; S.code = MD.makeCode(ci); S.view = 'worksheet'; save(); render(); },
