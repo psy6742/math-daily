@@ -75,6 +75,8 @@
       if (p.sumMax && a + b > p.sumMax) b = Math.max(1, p.sumMax - a);
       if (p.carry !== undefined && carriesOfAdd(a, b) !== p.carry) return null;
       var s = a + b;
+      if (p.sumMin !== undefined && s < p.sumMin) return null; // 1-2 받아올림 덧셈은 합이 11~18
+      if (p.sumMax !== undefined && s > p.sumMax) return null;
       if (p.form === 'v' && p.g1) return g1FigP(a, b, '+', s, a + ' + ' + b + ' = ' + s);
       var html = p.form === 'v' ? vertHTML(a, b, '+', String(s).length) : horiz(a, '+', b);
       return intP(html, s, a + ' + ' + b + ' = ' + s);
@@ -405,7 +407,8 @@
     }
     // 시계 보고 □시 □분 쓰기 — 숫자만 적을 수 있는 입력 칸 2개
     var anst = A_time(h, m);
-    anst.ui = { kind: 'boxes', max: [2, 2], need: [0, 1], join: 'comma' };
+    // 정각(분 === 0)이면 분 칸을 비워도 통과 (시 칸만 채우면 정답)
+    anst.ui = { kind: 'boxes', max: [2, 2], need: m === 0 ? [0] : [0, 1], join: 'comma' };
     anst.parts = [String(h), String(m)];
     var hrHtml = '<span class="clockwrap read">' + clockSvg(h, m) + '<span class="clabel"><span class="blank qblank cbox"></span>시 <span class="blank qblank cbox"></span>분</span></span>';
     return P(hrHtml, anst, h + '시 ' + (m ? m + '분' : '정각'));

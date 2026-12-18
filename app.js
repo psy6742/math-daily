@@ -253,7 +253,7 @@
       if (ci === S.ci) { closeModal(); return; }
       stopKidTimer();
       S.ci = ci; S.code = MD.makeCode(ci); S.view = 'worksheet'; ansErr = ''; S.daily = null;
-      kid.phase = 'ready'; kid.res = null; kid.problems = [];
+      kid.phase = 'ready'; kid.res = null; kid.problems = []; kid.paused = false; kid.done = []; kid.editing = false; kid.returnTo = null;
       save(); closeModal(); render(); return;
     }
     S.ci = ci; S.code = MD.makeCode(ci); S.view = 'worksheet'; ansErr = ''; save(); closeModal(); render();
@@ -290,7 +290,7 @@
       '<div class="set-row"><button class="sbtn green" id="btnExport">⬇️ 내보내기</button><button class="sbtn" id="btnImport">⬆️ 불러오기</button><input type="file" id="importFile" accept=".json,application/json,text/plain" hidden></div></div>' +
       '<div class="set-block"><h4>🎒 오늘의 도전</h4><p>아이의 오늘 도전 기록(차수·결과)을 처음부터 다시 시작하게 해요. 단계별 최고 기록은 그대로 남아요.</p>' +
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px">일일 연산 챌린지 v3.2 · 기기 localStorage에만 저장 · 서버로 보내는 정보 없음 · 아이 모드의 보호자 버튼은 바로 전환돼요</div>'
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px">일일 연산 챌린지 v3.3 · 기기 localStorage에만 저장 · 서버로 보내는 정보 없음 · 아이 모드의 보호자 버튼은 바로 전환돼요</div>'
     );
     $('#setClose').addEventListener('click', closeModal);
     $('#btnExport').addEventListener('click', exportData);
@@ -336,16 +336,36 @@
   // =========================================================
   var kid = {
     phase: 'ready', cur: 0, problems: [], entries: [], timerStart: 0, timerId: null, pen: false,
-    grid: null, gridSel: -1, clock: null, clockTouched: false, clockAnswers: [], res: null
+    grid: null, gridSel: -1, clock: null, clockTouched: false, clockAnswers: [], clockDrafts: [], res: null,
+    done: [], editing: false, returnTo: null, paused: false, pausedElapsed: 0
   };
-  function enterKidMode() { S.mode = 'kid'; kid.phase = 'ready'; kid.problems = []; kid.res = null; stopKidTimer(); save(); render(); }
-  function enterParentMode() { stopKidTimer(); S.mode = 'parent'; save(); render(); }
+  function kidDoneCount() { var n = 0; for (var i = 0; i < 10; i++) if (kid.done && kid.done[i]) n++; return n; }
+  function firstUnsolved() { for (var i = 0; i < 10; i++) if (!(kid.done && kid.done[i])) return i; return -1; }
+  function elapsedNow() { return kid.paused ? Math.max(0, kid.pausedElapsed) : Math.max(0, performance.now() - kid.timerStart); }
+  function enterKidMode() { S.mode = 'kid'; kid.phase = 'ready'; kid.problems = []; kid.res = null; kid.paused = false; stopKidTimer(); save(); render(); }
+  function enterParentMode() { stopKidTimer(); kid.paused = false; S.mode = 'parent'; save(); render(); }
   function ensureDaily() {
     var t = todayStr();
     if (!S.daily || S.daily.date !== t || S.daily.ci !== S.ci) { S.daily = { date: t, ci: S.ci, attempt: 1, results: [], done: false }; save(); }
   }
   function stopKidTimer() { if (kid.timerId) { clearInterval(kid.timerId); kid.timerId = null; } }
-  function tickTimer() { if (kid.phase !== 'solve') return; var el = document.getElementById('kTimerVal'); if (el) el.textContent = fmtTime(performance.now() - kid.timerStart); }
+  function tickTimer() { if (kid.phase !== 'solve') return; var el = document.getElementById('kTimerVal'); if (el) el.textContent = fmtTime(elapsedNow()); }
+  function setPaused(p) {
+    if (kid.phase !== 'solve') return;
+    if (p === kid.paused) return;
+    if (p) { kid.pausedElapsed = Math.max(0, performance.now() - kid.timerStart); kid.paused = true; }
+    else { kid.timerStart = performance.now() - kid.pausedElapsed; kid.paused = false; }
+    var cov = document.getElementById('pauseCover'); if (cov) cov.hidden = !kid.paused;
+    var btn = document.getElementById('btnPause');
+    if (btn) { btn.innerHTML = kid.paused ? '▶ 계속' : '⏸ 멈춤'; btn.classList.toggle('on', kid.paused); }
+    tickTimer();
+  }
+  function pauseCoverHTML() {
+    return '<div class="pause-cover" id="pauseCover"' + (kid.paused ? '' : ' hidden') + '>' +
+      '<div class="pcbox"><div class="pctitle">⏸ 잠시 멈춤</div>' +
+      '<div class="pcsub">시간이 멈춰 있어요.<br>준비되면 다시 시작해요!</div>' +
+      '<button type="button" class="pcresume" id="btnPauseResume">▶ 다시 시작</button></div></div>';
+  }
 
   function render() {
     closeModal();
@@ -378,13 +398,16 @@
     kid.problems = MD.genWorksheet(st.gen, seed, st.p);
     kid.entries = kid.problems.map(initEntry);
     kid.cur = 0; kid.phase = 'solve'; kid.pen = false; kid.res = null; kid.clockTouched = false;
+    kid.done = []; for (var di = 0; di < 10; di++) kid.done.push(false);
+    kid.editing = false; kid.returnTo = null; kid.paused = false; kid.pausedElapsed = 0;
+    kid.clockAnswers = []; kid.clockDrafts = [];
     if (isGrid(st)) {
       var rows = kid.problems[0].ans.rows;
       kid.grid = rows.map(function (r) { return r.map(function () { return ''; }); });
       kid.gridSel = -1;
     } else { kid.grid = null; }
-    if (isDrawClock(st)) { kid.clock = { h: 12, m: 0 }; kid.clockTouched = false; kid.clockAnswers = []; }
-    else { kid.clock = null; kid.clockAnswers = []; }
+    if (isDrawClock(st)) { kid.clock = { ha: 0, m: 0, mode: 'hour' }; kid.clockTouched = false; }
+    else { kid.clock = null; }
     stopKidTimer();
     kid.timerStart = performance.now();
     kid.timerId = setInterval(tickTimer, 100);
@@ -465,8 +488,24 @@
   }
   function vgridHTML(e) {
     var out = '<span class="vgrid" id="vGrid">';
-    for (var j = 0; j < 5; j++) out += '<button type="button" class="vcell' + (j === e.sel ? ' sel' : '') + '" data-vcell="' + j + '">' + esc(e.cells[j] || '') + '</button>';
+    for (var j = 0; j < 5; j++) out += '<button type="button" class="vcell' + (j === e.sel ? ' sel' : '') + (e.cells[j] ? ' filled' : '') + '" data-vcell="' + j + '">' + esc(e.cells[j] || '') + '</button>';
     return out + '</span>';
+  }
+  // 세로셈 가로줄(바): 기본은 식 너비, 선택·입력한 앞쪽 칸에 맞춰 왼쪽으로 동적으로 길어짐
+  function updateVLine() {
+    var vert = $('#kProb .vert'), vl = vert && $('.vline', vert), vg = document.getElementById('vGrid');
+    if (!vert || !vl || !vg) return;
+    var rows = $$('.vr', vert).filter(function (r) { return !r.classList.contains('res'); });
+    var eqW = 0;
+    rows.forEach(function (r) { var w = r.getBoundingClientRect().width; if (w > eqW) eqW = w; });
+    var cells = $$('.vcell', vg);
+    if (!cells.length) return;
+    var vrRight = vert.getBoundingClientRect().right;
+    var minActive = 5;
+    cells.forEach(function (c, i) { if (c.classList.contains('sel') || c.classList.contains('filled')) { if (i < minActive) minActive = i; } });
+    var w2 = eqW;
+    if (minActive < 5) { var left = cells[minActive].getBoundingClientRect().left; w2 = Math.max(eqW, vrRight - left); }
+    vl.style.width = w2.toFixed(1) + 'px';
   }
   function vdivGridHTML(e, part) {
     var cells = part === 'q' ? e.q : e.r;
@@ -518,7 +557,11 @@
   function entryRaw(p, e) {
     var ans = (p && p.ans) || {};
     if (e.ui === 'boxes') {
-      if (ans.k === 'time') return (e.vals[0] || '') + '시 ' + (e.vals[1] || '') + '분';
+      if (ans.k === 'time') {
+        var th = e.vals[0] || '', tm = e.vals[1];
+        if (tm === undefined || tm === '') return th ? (th + '시') : '';
+        return th + '시 ' + tm + '분';
+      }
       if (e.join === 'concat') return e.vals.join('');
       return e.vals.join(', ');
     }
@@ -538,7 +581,11 @@
   function entryDisplay(p, e) {
     var ans = (p && p.ans) || {};
     if (e.ui === 'boxes') {
-      if (ans.k === 'time') return ((e.vals[0] || '') + '시 ' + (e.vals[1] || '') + '분').trim();
+      if (ans.k === 'time') {
+        var dh = e.vals[0] || '', dm = e.vals[1];
+        if (dm === undefined || dm === '') return dh ? (dh + '시' + (ans.m === 0 ? '' : ' ' + (ans.m) + '분')) : '';
+        return (dh + '시 ' + dm + '분').trim();
+      }
       return e.vals.filter(function (x) { return x !== ''; }).join(', ');
     }
     if (e.ui === 'frac') return (e.n || e.d) ? (e.n + '/' + e.d) : '';
@@ -559,7 +606,7 @@
   function entryAnswerParts(p, e) {
     var ans = (p && p.ans) || {};
     if (e.ui === 'boxes') {
-      if (ans.k === 'time') return [e.vals[0] || '—', e.vals[1] || '—'];
+      if (ans.k === 'time') return [e.vals[0] || '—', (e.vals[1] !== '' && e.vals[1] != null) ? e.vals[1] : (ans.m === 0 ? '0' : '—')];
       if (e.join === 'concat') return e.vals.map(function (x) { return x === '' ? '' : x; });
       return e.vals.map(function (x) { return x === '' ? '—' : x; });
     }
@@ -664,7 +711,8 @@
       });
     } else if (e.ui === 'vgrid') {
       var g = document.getElementById('vGrid');
-      if (g) $$('[data-vcell]', g).forEach(function (b, idx) { b.textContent = e.cells[idx] || ''; b.classList.toggle('sel', idx === e.sel); });
+      if (g) $$('[data-vcell]', g).forEach(function (b, idx) { b.textContent = e.cells[idx] || ''; b.classList.toggle('sel', idx === e.sel); b.classList.toggle('filled', !!e.cells[idx]); });
+      updateVLine();
     } else if (e.ui === 'vdiv') {
       $$('#kProb [data-vp]').forEach(function (b) {
         var vp = b.getAttribute('data-vp'), vi = +b.getAttribute('data-vi');
@@ -733,7 +781,7 @@
       if (r) inner += ' <small style="font-weight:700;opacity:.85">' + (r.ok ? (r.fixed ? '만점*' : '10/10') : r.correct + '/' + r.total) + '</small>';
       stage += '<span class="st' + cls + '">' + inner + '</span>';
     });
-    var tval = kid.phase === 'solve' ? fmtTime(performance.now() - kid.timerStart) : (kid.phase === 'ready' ? fmtTime(0) : fmtTime(resMs || 0));
+    var tval = kid.phase === 'solve' ? fmtTime(elapsedNow()) : (kid.phase === 'ready' ? fmtTime(0) : fmtTime(resMs || 0));
     var stInfo = st.grade + '학년 ' + (st.sem === 3 ? '보충' : st.sem + '학기') + ' · ' + esc(st.chTitle) + ' · ' + st.no + ') ' + esc(st.title);
     return '<header class="khead">' +
       '<div class="kbrand"><img class="logo" src="assets/icon-180.png" alt=""><div><strong>일일 연산 챌린지</strong>' +
@@ -741,6 +789,7 @@
       '<div class="kstage">' + stage + '</div>' +
       '<div class="ktimer">' +
       '<div class="timerbox"><span class="tl">⏱ 걸린 시간</span><span class="tv" id="kTimerVal">' + tval + '</span></div>' +
+      (kid.phase === 'solve' ? '<button type="button" class="kpause' + (kid.paused ? ' on' : '') + '" id="btnPause">' + (kid.paused ? '▶ 계속' : '⏸ 멈춤') + '</button>' : '') +
       '<div class="bestbox"><span class="bl">🏆 이 단계 최고 기록</span><span class="bv" id="kBestVal">' + (best ? fmtBest(best.ms) : '아직 없음') + '</span><span class="bs">' + st.grade + '학년 ' + st.no + ') ' + esc(st.title) + '</span></div>' +
       '<button class="kparent" id="btnKidParent">🔒 보호자</button>' +
       '</div></header>';
@@ -748,6 +797,8 @@
   function bindKidHeader() {
     var kb = $('#btnKidParent'); if (kb) kb.addEventListener('click', enterParentMode);
     var kp = $('#btnKidPick'); if (kp) kp.addEventListener('click', openPickerSheet);
+    var bp = $('#btnPause'); if (bp) bp.addEventListener('click', function () { setPaused(!kid.paused); });
+    var brs = $('#btnPauseResume'); if (brs) brs.addEventListener('click', function () { setPaused(false); });
   }
   function stageKey() { var st = stepByCi(S.ci); return st.grade + ':' + st.sem + ':' + st.ch + ':' + st.no; }
   function renderKidReady() {
@@ -768,16 +819,25 @@
   }
   function kidProgressListHTML() {
     var list = '';
+    var frontier = firstUnsolved();
     for (var i = 0; i < 10; i++) {
-      var cls = i < kid.cur ? 'done' : (i === kid.cur ? 'cur' : '');
-      var txt = i < kid.cur ? '완료' : (i === kid.cur ? '푸는 중' : '');
-      list += '<div class="kli ' + cls + '"><span class="n">' + (i + 1) + '</span><span class="t">' + (i + 1) + '번 ' + txt + '</span></div>';
+      var isDone = !!(kid.done && kid.done[i]);
+      var isCur = i === kid.cur;
+      var isFront = i === frontier;
+      var cls = isDone ? 'done' : '';
+      if (isCur) cls += (cls ? ' ' : '') + 'cur';
+      var txt = isDone ? (isCur ? '다시 보는 중' : '완료') : (isCur ? '푸는 중' : (kid.editing && isFront ? '이어서 풀기' : ''));
+      if (kid.editing && isFront && !isCur) cls += ' pending';
+      var clickable = isDone || (kid.editing && isFront);
+      var inner = '<span class="n">' + (i + 1) + '</span><span class="t">' + (i + 1) + '번 ' + txt + '</span>';
+      if (clickable) list += '<button type="button" class="kli ' + cls.trim() + '" data-go="' + i + '">' + inner + '</button>';
+      else list += '<div class="kli ' + cls.trim() + '">' + inner + '</div>';
     }
     return list;
   }
   function kidSideHTML() {
     var st = stepByCi(S.ci);
-    return '<aside class="kpanel kprog"><h4>문제 진행 <em>' + kid.cur + ' / 10 풀었어</em></h4><div class="klist">' + kidProgressListHTML() + '</div>' +
+    return '<aside class="kpanel kprog"><h4>문제 진행 <em>' + kidDoneCount() + ' / 10 풀었어</em></h4><div class="klist">' + kidProgressListHTML() + '</div>' +
       '<div class="krule"><b>하루 최대 3차!</b> 10문제를 다 맞히면 그날 연산 끝! 🎉<br>틀리면 오답을 함께 점검하고 새 10문제로 다시 도전해요.<br>3차는 마지막 도전이에요.</div></aside>' +
       '<div class="kprob-top" style="display:none"></div>';
   }
@@ -794,14 +854,15 @@
     var center = '<div class="kprob kprob-' + kind + lenCls + '" id="kProb">' + problemHTMLForEntry(p, e) + '</div>';
     $('#screenKid').innerHTML = kidHeaderHTML() +
       '<div class="kbody">' +
-      '<aside class="kpanel kprog"><h4>문제 진행 <em>' + kid.cur + ' / 10 풀었어</em></h4><div class="klist">' + kidProgressListHTML() + '</div>' +
+      '<aside class="kpanel kprog"><h4>문제 진행 <em>' + kidDoneCount() + ' / 10 풀었어</em></h4><div class="klist">' + kidProgressListHTML() + '</div>' +
       '<div class="krule"><b>하루 최대 3차!</b> 10문제를 다 맞히면 그날 연산 끝! 🎉<br>틀리면 오답을 함께 점검하고 새 10문제로 다시 도전해요.<br>3차는 마지막 도전이에요.</div></aside>' +
       '<main class="kpanel kmain">' +
-      '<div class="kprob-top"><span class="no">' + (kid.cur + 1) + '번</span><span>' + st.grade + '학년 · ' + esc(st.title) + '</span><span class="sp"></span><span>' + S.daily.attempt + '차 도전</span></div>' +
+      '<div class="kprob-top"><span class="no">' + (kid.cur + 1) + '번</span><span>' + st.grade + '학년 · ' + esc(st.title) + '</span><span class="sp"></span><span>' + (kid.editing ? '답 다시 보기' : S.daily.attempt + '차 도전') + '</span></div>' +
       '<div class="kins">' + esc(st.ins) + '</div>' +
       '<div class="kprobwrap" id="kProbWrap">' + center + '<canvas id="penCanvas" class="kpen' + (kid.pen ? ' on' : '') + '"></canvas></div>' +
-      '<div class="kprogressbar"><i style="width:' + (kid.cur / 10 * 100) + '%"></i></div>' +
+      '<div class="kprogressbar"><i style="width:' + (kidDoneCount() / 10 * 100) + '%"></i></div>' +
       kidActionsHTML() +
+      pauseCoverHTML() +
       '</main>' +
       '<aside class="kpanel kpad">' + padHTMLFor(st, p, e) + '<div class="khint" id="kHint">' + esc(hintFor(st, p, e)) + '</div></aside>' +
       '</div>';
@@ -811,36 +872,70 @@
   function renderKidDrawClock() {
     var st = stepByCi(S.ci), p = kid.problems[kid.cur];
     var step = st.p.gran === 'half' ? 30 : st.p.gran === '5' ? 5 : 1;
+    var cmode = (kid.clock && kid.clock.mode) || 'hour';
     var center = '<div class="clockplay" id="clockPlay">' +
       '<div class="ctarget">' + esc(koEul(p.ans.html)) + ' 시계에 그려 보세요</div>' +
-      clockPlaySvg(kid.clock.h, kid.clock.m) +
-      '<div class="ctip">시계를 누르거나 오른쪽 버튼으로 시침(파랑)·분침(빨강)을 맞춰 보세요</div></div>';
+      clockPlaySvg(kid.clock.ha, kid.clock.m) +
+      '<div class="handtoggle">' +
+      '<button type="button" class="handbtn hour' + (cmode === 'hour' ? ' on' : '') + '" data-handmode="hour">🔵 시침 돌리기</button>' +
+      '<button type="button" class="handbtn min' + (cmode === 'min' ? ' on' : '') + '" data-handmode="min">🔴 분침 돌리기</button>' +
+      '</div>' +
+      '<div class="ctip">시계판을 누르거나 드래그하면 선택한 바늘만 움직여요 · 바늘 끝 손잡이를 끄는 바늘이 바로 선택돼요</div></div>';
     $('#screenKid').innerHTML = kidHeaderHTML() +
       '<div class="kbody">' +
-      '<aside class="kpanel kprog"><h4>문제 진행 <em>' + kid.cur + ' / 10 풀었어</em></h4><div class="klist">' + kidProgressListHTML() + '</div>' +
+      '<aside class="kpanel kprog"><h4>문제 진행 <em>' + kidDoneCount() + ' / 10 풀었어</em></h4><div class="klist">' + kidProgressListHTML() + '</div>' +
       '<div class="krule"><b>하루 최대 3차!</b> 10문제를 다 맞히면 그날 연산 끝! 🎉<br>틀리면 오답을 함께 점검하고 새 10문제로 다시 도전해요.<br>3차는 마지막 도전이에요.</div></aside>' +
       '<main class="kpanel kmain">' +
-      '<div class="kprob-top"><span class="no">' + (kid.cur + 1) + '번</span><span>' + st.grade + '학년 · ' + esc(st.title) + '</span><span class="sp"></span><span>' + S.daily.attempt + '차 도전</span></div>' +
+      '<div class="kprob-top"><span class="no">' + (kid.cur + 1) + '번</span><span>' + st.grade + '학년 · ' + esc(st.title) + '</span><span class="sp"></span><span>' + (kid.editing ? '답 다시 보기' : S.daily.attempt + '차 도전') + '</span></div>' +
       '<div class="kins">' + esc(st.ins) + '</div>' +
       '<div class="kprobwrap" id="kProbWrap">' + center + '<canvas id="penCanvas" class="kpen' + (kid.pen ? ' on' : '') + '"></canvas></div>' +
-      '<div class="kprogressbar"><i style="width:' + (kid.cur / 10 * 100) + '%"></i></div>' +
+      '<div class="kprogressbar"><i style="width:' + (kidDoneCount() / 10 * 100) + '%"></i></div>' +
       kidActionsHTML() +
+      pauseCoverHTML() +
       '</main>' +
       '<aside class="kpanel kpad"><div class="kextra clockextra" id="kExtra">' +
       '<button type="button" data-x="hdown">시침 −</button><button type="button" data-x="hup">시침 +</button>' +
       '<button type="button" data-x="mdown">분침 −' + step + '분</button><button type="button" data-x="mup">분침 +' + step + '분</button></div>' +
       '<div class="kkeys kclock"><button type="button" class="ok clockok" data-key="ok">확인 ↵</button></div>' +
-      '<div class="khint" id="kHint">시각을 시계에 그려 보세요</div></aside>' +
+      '<div class="khint" id="kHint">시침은 작은 눈금(6°)씩, 분침은 ' + (step === 1 ? '1분' : step + '분') + '씩 움직여요</div></aside>' +
       '</div>';
     bindKidSolve();
     initClockPlay();
     tickTimer();
   }
 
+  function goProblem(i) {
+    if (kid.phase !== 'solve' || kid.paused) return;
+    if (i < 0 || i > 9 || i === kid.cur) return;
+    var st = stepByCi(S.ci), frontier = firstUnsolved();
+    var clickable = !!(kid.done && kid.done[i]) || (kid.editing && i === frontier);
+    if (!clickable) return; // 아직 안 푼 뒤쪽 번호는 건너뛸 수 없어요
+    var drawClock = isDrawClock(st);
+    if (drawClock) saveClockDraft(kid.cur);
+    if (kid.editing && i === frontier) {
+      kid.cur = frontier; kid.editing = false; kid.returnTo = null;
+    } else {
+      if (!kid.editing) { kid.returnTo = kid.cur; kid.editing = true; }
+      kid.cur = i;
+    }
+    if (drawClock) loadClockDraft(kid.cur);
+    renderKidSolve();
+  }
+  function saveClockDraft(i) {
+    if (!kid.clock) return;
+    kid.clockDrafts[i] = { ha: kid.clock.ha, m: kid.clock.m, touched: !!kid.clockTouched };
+  }
+  function loadClockDraft(i) {
+    var ans = kid.clockAnswers[i];
+    var d = ans ? { ha: ans.ha, m: ans.m, touched: true } : (kid.clockDrafts[i] || { ha: 0, m: 0, touched: false });
+    kid.clock = { ha: ((d.ha % 360) + 360) % 360, m: d.m, mode: 'hour' };
+    kid.clockTouched = !!d.touched;
+  }
   function bindKidSolve() {
     bindKidHeader();
     $$('#screenKid .kkeys button, #screenKid .kclears button').forEach(function (b) { b.addEventListener('click', function () { kidPress(b.getAttribute('data-key')); }); });
     $$('#kExtra button').forEach(function (b) { b.addEventListener('click', function () { kidPress(b.getAttribute('data-x')); }); });
+    $$('#screenKid .kli[data-go]').forEach(function (b) { b.addEventListener('click', function () { goProblem(+b.getAttribute('data-go')); }); });
     $$('#kProb [data-bi]').forEach(function (b) {
       b.addEventListener('click', function () { var e = kid.entries[kid.cur]; if (e && e.ui === 'boxes') { e.sel = +b.getAttribute('data-bi'); refreshBlank(); } });
     });
@@ -866,19 +961,24 @@
     var bc = $('#btnPenClear'); if (bc) bc.addEventListener('click', clearPen);
     var br = $('#btnRestart'); if (br) br.addEventListener('click', function () {
       kid.entries = kid.problems.map(initEntry);
-      kid.cur = 0; kid.pen = false;
-      if (isDrawClock(stepByCi(S.ci))) { kid.clock = { h: 12, m: 0 }; kid.clockTouched = false; kid.clockAnswers = []; }
+      kid.cur = 0; kid.pen = false; kid.done = []; for (var di = 0; di < 10; di++) kid.done.push(false);
+      kid.editing = false; kid.returnTo = null; kid.paused = false; kid.pausedElapsed = 0;
+      if (isDrawClock(stepByCi(S.ci))) { kid.clock = { ha: 0, m: 0, mode: 'hour' }; kid.clockTouched = false; kid.clockAnswers = []; kid.clockDrafts = []; }
       renderKidSolve(); showToast('이번 도전을 처음부터 다시 해요 (시간은 계속 가요)');
     });
     initPen();
+    var ce = kid.entries[kid.cur];
+    if (ce && ce.ui === 'vgrid') updateVLine();
   }
   function kidPress(key) {
-    if (kid.phase !== 'solve') return;
+    if (kid.phase !== 'solve' || kid.paused) return;
     var st = stepByCi(S.ci), p = kid.problems[kid.cur], e = kid.entries[kid.cur];
     if (isDrawClock(st)) {
       var step = st.p.gran === 'half' ? 30 : st.p.gran === '5' ? 5 : 1;
-      if (key === 'hup') { kid.clock.h = kid.clock.h % 12 + 1; kid.clockTouched = true; redrawClock(); return; }
-      if (key === 'hdown') { kid.clock.h = (kid.clock.h + 10) % 12 + 1; kid.clockTouched = true; redrawClock(); return; }
+      // 시침·분침 독립 이동: 분침을 움직여도 시침은 따라 움직이지 않는다.
+      // 시침은 숫자 사이 작은 눈금(6°) 단위, 분침은 급수(30분/5분/1분) 단위.
+      if (key === 'hup') { kid.clock.ha = (kid.clock.ha + 6) % 360; kid.clockTouched = true; redrawClock(); return; }
+      if (key === 'hdown') { kid.clock.ha = (kid.clock.ha - 6 + 360) % 360; kid.clockTouched = true; redrawClock(); return; }
       if (key === 'mup') { kid.clock.m = (kid.clock.m + step) % 60; kid.clockTouched = true; redrawClock(); return; }
       if (key === 'mdown') { kid.clock.m = (kid.clock.m - step + 60) % 60; kid.clockTouched = true; redrawClock(); return; }
       if (key === 'ok') { kidConfirm(); return; }
@@ -941,12 +1041,22 @@
     e.val = (e.val || '') + key; refreshBlank();
   }
   function kidConfirm() {
+    if (kid.phase !== 'solve' || kid.paused) return;
     var st = stepByCi(S.ci), p = kid.problems[kid.cur], e = kid.entries[kid.cur];
     if (isDrawClock(st)) {
       if (!kid.clockTouched) { showToast('시계를 눌러 시각을 먼저 맞춰 보세요'); return; }
-      kid.clockAnswers[kid.cur] = { h: kid.clock.h, m: kid.clock.m };
-      if (kid.cur >= 9) { finishAttempt(); return; }
-      kid.cur++; kid.clockTouched = false; kid.clock = { h: 12, m: 0 }; renderKidSolve(); return;
+      kid.clockAnswers[kid.cur] = { ha: kid.clock.ha, m: kid.clock.m };
+      saveClockDraft(kid.cur);
+      kid.done[kid.cur] = true;
+      if (kid.editing) {
+        var rt = (kid.returnTo != null) ? kid.returnTo : firstUnsolved();
+        kid.editing = false; kid.returnTo = null; kid.cur = rt;
+        loadClockDraft(rt); renderKidSolve(); return;
+      }
+      if (kidDoneCount() >= 10) { finishAttempt(); return; }
+      kid.cur = firstUnsolved();
+      loadClockDraft(kid.cur);
+      renderKidSolve(); return;
     }
     if (!entryFilled(p, e)) {
       var target = null;
@@ -960,8 +1070,15 @@
       shakeEl(target);
       return;
     }
-    if (kid.cur >= 9) { finishAttempt(); return; }
-    kid.cur++; renderKidSolve();
+    kid.done[kid.cur] = true;
+    if (kid.editing) {
+      var rt2 = (kid.returnTo != null) ? kid.returnTo : firstUnsolved();
+      kid.editing = false; kid.returnTo = null; kid.cur = rt2;
+      renderKidSolve(); return;
+    }
+    if (kidDoneCount() >= 10) { finishAttempt(); return; }
+    kid.cur = firstUnsolved();
+    renderKidSolve();
   }
   function initPen() {
     var c = document.getElementById('penCanvas'); if (!c) return;
@@ -982,7 +1099,7 @@
   function clearPen() { var c = document.getElementById('penCanvas'); if (!c) return; var ctx = c.getContext('2d'); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.restore(); }
 
   // ---------- 인터랙티브 시계 ----------
-  function clockPlaySvg(h, m) {
+  function clockPlaySvg(haDeg, m) {
     var cx = 150, cy = 150;
     var s = '<svg id="clockSvg" viewBox="0 0 300 300" width="300" height="300">';
     s += '<circle cx="150" cy="150" r="132" fill="#fff" stroke="#2B4067" stroke-width="5"/>';
@@ -994,25 +1111,40 @@
       var b = k * Math.PI / 6;
       s += '<text x="' + (cx + 88 * Math.sin(b)).toFixed(1) + '" y="' + (cy - 88 * Math.cos(b) + 7).toFixed(1) + '" text-anchor="middle" font-size="20" font-weight="800" fill="#2B4067">' + k + '</text>';
     }
-    var ha = ((h % 12) + m / 60) * Math.PI / 6, ma = m * Math.PI / 30;
-    s += '<line id="hourHand" x1="150" y1="150" x2="' + (cx + 62 * Math.sin(ha)).toFixed(1) + '" y2="' + (cy - 62 * Math.cos(ha)).toFixed(1) + '" stroke="#2B4067" stroke-width="11" stroke-linecap="round"/>';
-    s += '<line id="minHand" x1="150" y1="150" x2="' + (cx + 100 * Math.sin(ma)).toFixed(1) + '" y2="' + (cy - 100 * Math.cos(ma)).toFixed(1) + '" stroke="#D9564F" stroke-width="6" stroke-linecap="round"/>';
+    var ha = haDeg * Math.PI / 180, ma = m * Math.PI / 30;
+    var hx = cx + 62 * Math.sin(ha), hy = cy - 62 * Math.cos(ha);
+    var mx = cx + 100 * Math.sin(ma), my = cy - 100 * Math.cos(ma);
+    s += '<line id="hourHand" x1="150" y1="150" x2="' + hx.toFixed(1) + '" y2="' + hy.toFixed(1) + '" stroke="#2B4067" stroke-width="11" stroke-linecap="round"/>';
+    s += '<line id="minHand" x1="150" y1="150" x2="' + mx.toFixed(1) + '" y2="' + my.toFixed(1) + '" stroke="#D9564F" stroke-width="6" stroke-linecap="round"/>';
     s += '<circle cx="150" cy="150" r="9" fill="#2B4067"/>';
-    s += '<circle id="hourKnob" cx="' + (cx + 62 * Math.sin(ha)).toFixed(1) + '" cy="' + (cy - 62 * Math.cos(ha)).toFixed(1) + '" r="12" fill="#2B4067" opacity="0.001"/>';
-    s += '<circle id="minKnob" cx="' + (cx + 100 * Math.sin(ma)).toFixed(1) + '" cy="' + (cy - 100 * Math.cos(ma)).toFixed(1) + '" r="12" fill="#D9564F" opacity="0.001"/>';
+    // 바늘 끝 둥근 손잡이(보이는 손잡이 + 넓은 투명 히트박스)
+    s += '<circle id="hourKnobVis" cx="' + hx.toFixed(1) + '" cy="' + hy.toFixed(1) + '" r="12" fill="#2B4067" stroke="#fff" stroke-width="3"/>';
+    s += '<circle id="minKnobVis" cx="' + mx.toFixed(1) + '" cy="' + my.toFixed(1) + '" r="11" fill="#D9564F" stroke="#fff" stroke-width="3"/>';
+    s += '<circle id="hourKnob" cx="' + hx.toFixed(1) + '" cy="' + hy.toFixed(1) + '" r="30" fill="#2B4067" opacity="0.001"/>';
+    s += '<circle id="minKnob" cx="' + mx.toFixed(1) + '" cy="' + my.toFixed(1) + '" r="30" fill="#D9564F" opacity="0.001"/>';
     s += '</svg>';
     return s;
   }
   function redrawClock() {
-    var h = kid.clock.h, m = kid.clock.m;
-    var ha = ((h % 12) + m / 60) * Math.PI / 6, ma = m * Math.PI / 30;
+    if (!kid.clock) return;
+    var haDeg = kid.clock.ha, m = kid.clock.m;
+    var ha = haDeg * Math.PI / 180, ma = m * Math.PI / 30;
     var cx = 150, cy = 150;
+    var hx = cx + 62 * Math.sin(ha), hy = cy - 62 * Math.cos(ha);
+    var mx = cx + 100 * Math.sin(ma), my = cy - 100 * Math.cos(ma);
     var hh = document.getElementById('hourHand'), mh = document.getElementById('minHand');
     var hk = document.getElementById('hourKnob'), mk = document.getElementById('minKnob');
-    if (hh) { hh.setAttribute('x2', (cx + 62 * Math.sin(ha)).toFixed(1)); hh.setAttribute('y2', (cy - 62 * Math.cos(ha)).toFixed(1)); }
-    if (mh) { mh.setAttribute('x2', (cx + 100 * Math.sin(ma)).toFixed(1)); mh.setAttribute('y2', (cy - 100 * Math.cos(ma)).toFixed(1)); }
-    if (hk) { hk.setAttribute('cx', (cx + 62 * Math.sin(ha)).toFixed(1)); hk.setAttribute('cy', (cy - 62 * Math.cos(ha)).toFixed(1)); }
-    if (mk) { mk.setAttribute('cx', (cx + 100 * Math.sin(ma)).toFixed(1)); mk.setAttribute('cy', (cy - 100 * Math.cos(ma)).toFixed(1)); }
+    var hkv = document.getElementById('hourKnobVis'), mkv = document.getElementById('minKnobVis');
+    if (hh) { hh.setAttribute('x2', hx.toFixed(1)); hh.setAttribute('y2', hy.toFixed(1)); }
+    if (mh) { mh.setAttribute('x2', mx.toFixed(1)); mh.setAttribute('y2', my.toFixed(1)); }
+    if (hk) { hk.setAttribute('cx', hx.toFixed(1)); hk.setAttribute('cy', hy.toFixed(1)); }
+    if (mk) { mk.setAttribute('cx', mx.toFixed(1)); mk.setAttribute('cy', my.toFixed(1)); }
+    if (hkv) { hkv.setAttribute('cx', hx.toFixed(1)); hkv.setAttribute('cy', hy.toFixed(1)); }
+    if (mkv) { mkv.setAttribute('cx', mx.toFixed(1)); mkv.setAttribute('cy', my.toFixed(1)); }
+    var svg = document.getElementById('clockSvg');
+    if (svg) { svg.classList.toggle('mode-hour', kid.clock.mode !== 'min'); svg.classList.toggle('mode-min', kid.clock.mode === 'min'); }
+    $$('#screenKid [data-handmode]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-handmode') === (kid.clock.mode || 'hour')); });
+    saveClockDraft(kid.cur);
   }
   function initClockPlay() {
     var svg = document.getElementById('clockSvg'); if (!svg) return;
@@ -1022,31 +1154,41 @@
     function pt(e) {
       var b = svg.getBoundingClientRect();
       var x = (e.clientX - b.left) / b.width * 300, y = (e.clientY - b.top) / b.height * 300;
-      return { x: x, y: y, r: Math.hypot(x - 150, y - 150), ang: Math.atan2(x - 150, 150 - y) };
+      return { x: x, y: y, ang: Math.atan2(x - 150, 150 - y) };
     }
-    function pick(p) {
-      if (p.r < 40) return 'hour';
-      return p.r > 84 ? 'min' : (Math.abs(p.r - 62) < 20 ? 'hour' : 'min');
-    }
-    function apply(p) {
+    function apply(hand, p) {
       var deg = (p.ang * 180 / Math.PI + 360) % 360;
-      if (drag === 'min') {
-        var mm = Math.round(deg / 6 / stepMin) * stepMin % 60;
-        kid.clock.m = mm;
+      if (hand === 'min') {
+        // 분침만 독립적으로 이동 (시침은 따라오지 않음)
+        kid.clock.m = (Math.round(deg / 6 / stepMin) * stepMin) % 60;
       } else {
-        var hh = Math.round(deg / 30) % 12; if (hh === 0) hh = 12;
-        kid.clock.h = hh;
+        // 시침: 정각 숫자(30°)만이 아니라 숫자 사이 작은 눈금(6°) 단위로 스냅
+        kid.clock.ha = (Math.round(deg / 6) * 6) % 360;
       }
       kid.clockTouched = true; redrawClock();
     }
     svg.addEventListener('pointerdown', function (e) {
-      var p = pt(e); drag = pick(p); apply(p);
+      if (kid.paused) return;
+      var p = pt(e);
+      var ha = kid.clock.ha * Math.PI / 180, ma = kid.clock.m * Math.PI / 30;
+      var hx = 150 + 62 * Math.sin(ha), hy = 150 - 62 * Math.cos(ha);
+      var mx = 150 + 100 * Math.sin(ma), my = 150 - 100 * Math.cos(ma);
+      var dh = Math.hypot(p.x - hx, p.y - hy), dm = Math.hypot(p.x - mx, p.y - my);
+      var hand;
+      if (Math.min(dh, dm) <= 30) hand = (dh <= dm) ? 'hour' : 'min'; // 바늘 끝 손잡이를 잡으면 그 바늘 자동 선택
+      else hand = (kid.clock.mode === 'min') ? 'min' : 'hour';        // 시계판 아무 곳이나 누르면 선택된 바늘만
+      kid.clock.mode = hand;
+      drag = hand;
+      apply(hand, p);
       try { svg.setPointerCapture(e.pointerId); } catch (er) { }
       e.preventDefault();
     });
-    svg.addEventListener('pointermove', function (e) { if (!drag) return; apply(pt(e)); e.preventDefault(); });
+    svg.addEventListener('pointermove', function (e) { if (!drag || kid.paused) return; apply(drag, pt(e)); e.preventDefault(); });
     svg.addEventListener('pointerup', function () { drag = null; });
     svg.addEventListener('pointercancel', function () { drag = null; });
+    $$('#screenKid [data-handmode]').forEach(function (b) {
+      b.addEventListener('click', function () { if (kid.paused) return; kid.clock.mode = b.getAttribute('data-handmode'); redrawClock(); });
+    });
   }
 
   // ---------- 10×10 칸 아이 모드 ----------
@@ -1074,6 +1216,7 @@
       '<div class="kins">' + esc(st.ins) + '</div>' +
       '<div class="kprobwrap" style="align-items:flex-start;overflow:auto"><div class="gridkid" id="gridKid">' + body + '</div></div>' +
       '<div class="kprogressbar"><i style="width:' + (filledCount / 100 * 100) + '%"></i></div>' +
+      pauseCoverHTML() +
       '</main>' +
       '<aside class="kpanel kpad"><div class="kextra"><span class="ph">칸을 먼저 누르세요</span></div>' +
       '<div class="kclears"><button type="button" data-gkey="back">⌫ 하나 지우기</button><button type="button" data-gkey="clear" class="clearall">전체 지우기</button></div>' +
@@ -1099,6 +1242,7 @@
     tickTimer();
   }
   function gridPress(key) {
+    if (kid.paused) return;
     if (kid.gridSel < 0) { showToast('먼저 채울 칸을 눌러 주세요'); return; }
     var r = Math.floor(kid.gridSel / 10), c = kid.gridSel % 10;
     if (key === 'ok') { finishAttempt(); return; }
@@ -1142,14 +1286,39 @@
     if (rbody) { var re2 = /<tr><th>([^<]*)<\/th>/g, m2; while ((m2 = re2.exec(rbody[1]))) rws.push(m2[1]); }
     return { op: opM ? opM[1] : '', cols: cols, rows: rws };
   }
+  // 시계 그리기 채점: 분침은 목표 분과 정확히 같아야 하고, 시침은 목표 시각의 실제 각도
+  // ((h%12)*30 + m*0.5)에서 ±12° 이내여야 정답 (1시 30분에 시침을 1·2 정각에 두면 15° 차이 → 오답)
+  function clockHandsCheck(p, ca) {
+    if (!ca || typeof ca !== 'object') return false;
+    if (Number(ca.m) !== Number(p.ans.m)) return false;
+    var target = (((p.ans.h % 12) * 30) + p.ans.m * 0.5 + 360) % 360;
+    var ha = Number(ca.ha); if (!isFinite(ha)) return false;
+    var raw = ((ha - target) % 360 + 360) % 360;
+    var diff = raw > 180 ? 360 - raw : raw;
+    return diff <= 12;
+  }
+  function clockHandsLabel(ca) {
+    if (!ca) return '';
+    var ha = ((Number(ca.ha) % 360) + 360) % 360;
+    var hu = ha / 30, lab;
+    if (Math.abs(hu - Math.round(hu)) < 1e-6) {
+      var hn = Math.round(hu) % 12; if (hn === 0) hn = 12;
+      lab = '시침 ' + hn + ' 정각 위치';
+    } else {
+      var lo = Math.floor(hu); var loH = lo === 0 ? 12 : lo; var hiH = lo + 1 > 12 ? 1 : lo + 1;
+      lab = '시침 ' + loH + '·' + hiH + ' 사이';
+    }
+    return lab + ' · 분침 ' + Number(ca.m) + '분';
+  }
   function finishAttempt() {
     var st = stepByCi(S.ci);
     if (isGrid(st)) {
       var filled = 0; kid.grid.forEach(function (r) { r.forEach(function (v) { if (v !== '') filled++; }); });
       if (filled < 100 && !window.confirm('아직 ' + (100 - filled) + '칸이 비어 있어요. 그래도 채점할까요?')) return;
     }
+    var ms = Math.round(elapsedNow());
     stopKidTimer();
-    var ms = Math.round(performance.now() - kid.timerStart);
+    kid.paused = false;
     var probs = kid.problems;
     var marks = [], wrongCells = [], gridInfo = null;
     if (isGrid(st)) {
@@ -1160,10 +1329,7 @@
       marks = [okAll];
       gridInfo = gridInfoOf(probs[0]);
     } else if (isDrawClock(st)) {
-      marks = probs.map(function (p, i) {
-        var ca = kid.clockAnswers[i] || { h: kid.clock.h, m: kid.clock.m };
-        return MD.checkAnswer(p.ans, ca);
-      });
+      marks = probs.map(function (p, i) { return clockHandsCheck(p, kid.clockAnswers[i]); });
     } else {
       marks = probs.map(function (p, i) { return entryCheck(p, kid.entries[i]); });
     }
@@ -1173,7 +1339,7 @@
     if (!isGrid(st) && isDrawClock(st)) {
       probs.forEach(function (p, i) {
         var ca = kid.clockAnswers[i];
-        var my = ca ? (ca.h + '시 ' + (ca.m ? ca.m + '분' : '정각')) : '';
+        var my = ca ? clockHandsLabel(ca) : '';
         if (!marks[i]) wrong.push({ i: i, my: my, ans: p.ans.html, html: p.html, parts: [my], fixed: false });
         items.push({ i: i, my: my, ans: p.ans.html, html: p.html, parts: [my], ok: !!marks[i], fixed: false });
       });
@@ -1256,12 +1422,14 @@
       var isFixed = !!(w && w.fixed);
       var ok = !!(it.ok || isFixed);
       if (!ok) unfixed++;
-      return '<div class="rrow ' + (ok ? 'ok' : 'bad') + (isFixed ? ' fixed' : '') + '">' +
+      return '<div class="rrow ' + (ok ? 'ok' : 'bad') + (isFixed ? ' fixed' : '') + '" data-ri="' + it.i + '">' +
         '<span class="rn">' + (it.i + 1) + '</span>' +
         '<span class="rq">' + it.html + '</span>' +
+        '<span class="rmeta">' +
         '<span class="rma">내 답 <b>' + esc(it.my || '—') + '</b></span>' +
         '<span class="rans">정답 <span class="rv">' + (isFixed ? '✔ 인정' : it.ans) + '</span></span>' +
         (ok ? '' : '<button class="fixbtn" data-fix="' + wi + '">정답으로 정정</button>') +
+        '</span>' +
         '</div>';
     }).join('');
     var title = unfixed
@@ -1366,6 +1534,9 @@
     else if (ent && ent.ui === 'sym' && (e.key === '<' || e.key === '>' || e.key === '=')) { kidPress(e.key); e.preventDefault(); }
     else if ('.' === e.key || '/' === e.key || ',' === e.key || ':' === e.key) { var ex = MD.extraKeys(p.ans); if (ex.indexOf(e.key) >= 0) { kidPress(e.key); e.preventDefault(); } }
   });
+  window.addEventListener('resize', function () {
+    if (kid.phase === 'solve') { var e = kid.entries[kid.cur]; if (e && e.ui === 'vgrid') updateVLine(); }
+  });
   // iOS/iPadOS Safari 두 번 탭 확대·핀치 줌 방지
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
@@ -1389,8 +1560,13 @@
         if (a.k === 'rem') return ff(a.q) + '⋯' + ff(a.r);
         return '';
       }
-      return { phase: kid.phase, cur: kid.cur, answers: kid.problems.map(function (p) { return p.ans.html; }), plain: kid.problems.map(function (p) { return plainOf(p.ans); }), kinds: kid.problems.map(function (p) { return p.ans.k; }), uis: kid.problems.map(function (p) { return uiOf(p); }), ansData: kid.problems.map(function (p) { var a = p.ans || {}; return { k: a.k, f: a.f || null, q: a.q || null, r: a.r || null, h: a.h, m: a.m, idx: a.idx, html: a.html, parts: a.parts || null, ui: a.ui || null, units: a.units || null, total: a.total || null, v: a.v || null, items: a.items || null, rows: a.rows || null }; }), clock: kid.clock, grid: kid.grid, entries: kid.entries, parts: kid.entries ? kid.entries.map(function (e, i) { return entryAnswerParts(kid.problems[i], e); }) : [], res: kid.res ? { ok: kid.res.ok, correct: kid.res.correct, total: kid.res.total, newRecord: kid.res.newRecord, fixed: kid.res.fixed, reviewCount: kid.res.items ? kid.res.items.length : 0, my: kid.res.items ? kid.res.items.map(function (x) { return x.my; }) : [] } : null, daily: S.daily ? { attempt: S.daily.attempt, done: S.daily.done } : null }; },
-    setClock: function (h, m) { kid.clock = { h: h, m: m }; kid.clockTouched = true; redrawClock(); },
+      return { phase: kid.phase, cur: kid.cur, answers: kid.problems.map(function (p) { return p.ans.html; }), plain: kid.problems.map(function (p) { return plainOf(p.ans); }), kinds: kid.problems.map(function (p) { return p.ans.k; }), uis: kid.problems.map(function (p) { return uiOf(p); }), ansData: kid.problems.map(function (p) { var a = p.ans || {}; return { k: a.k, f: a.f || null, q: a.q || null, r: a.r || null, h: a.h, m: a.m, idx: a.idx, html: a.html, parts: a.parts || null, ui: a.ui || null, units: a.units || null, total: a.total || null, v: a.v || null, items: a.items || null, rows: a.rows || null }; }), clock: kid.clock, grid: kid.grid, entries: kid.entries, parts: kid.entries ? kid.entries.map(function (e, i) { return entryAnswerParts(kid.problems[i], e); }) : [], res: kid.res ? { ok: kid.res.ok, correct: kid.res.correct, total: kid.res.total, newRecord: kid.res.newRecord, fixed: kid.res.fixed, reviewCount: kid.res.items ? kid.res.items.length : 0, my: kid.res.items ? kid.res.items.map(function (x) { return x.my; }) : [] } : null, daily: S.daily ? { attempt: S.daily.attempt, done: S.daily.done } : null, done: (kid.done || []).slice(), editing: !!kid.editing, paused: !!kid.paused, elapsed: kid.phase === 'solve' ? elapsedNow() : 0 }; },
+    setClock: function (h, m, haDeg) {
+      var ha = (haDeg !== undefined) ? haDeg : (((h % 12) + m / 60) * 30);
+      kid.clock = { ha: ((ha % 360) + 360) % 360, m: m, mode: (kid.clock && kid.clock.mode) || 'hour' };
+      kid.clockTouched = true; redrawClock();
+    },
+    setHandMode: function (mode) { if (kid.clock) { kid.clock.mode = mode; redrawClock(); } },
     find: function (q) { return FLAT.filter(function (f) { return f.title.indexOf(q) >= 0; }).map(function (f) { return f.ci; }); }
   };
   try { updatePrintSheet(); } catch (e) { }
