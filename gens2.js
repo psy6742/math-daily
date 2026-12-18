@@ -180,18 +180,17 @@
     var d = ri(rng, 2, 5), n = ri(rng, 1, d - 1), base = d * ri(rng, 2, 12);
     return intP(E(base + '의 ' + n + '/' + d + ' = □'), base / d * n, base + ' ÷ ' + d + ' × ' + n + ' = ' + (base / d * n));
   };
-  // 분수 ↔ 소수
+  // 분수 ↔ 소수 (3-1 6단원): 분모가 10인 분수(1/10~9/10)와 소수 첫째 자리(0.1~0.9)만, 양방향 랜덤
   G.fractodec = function (rng, p) {
-    if (p.dir === 'toDec') {
-      var dens = [2, 4, 5, 8, 10, 20, 25, 50, 100];
-      var d = pick(rng, dens), n = ri(rng, 1, d - 1);
-      var f = F(n, d), dec = M.fToDec(f);
-      if (!dec) return null;
-      return P(E(n + '/' + d + ' = □'), A_num(f, dec), n + '/' + d + ' = ' + dec);
+    var n = ri(rng, 1, 9);
+    var f = F(n, 10);
+    if (rng() < 0.5) { // 분수 → 소수
+      var dec = '0.' + n;
+      return P(E(n + '/10 = □'), A_num(f, dec), n + '/10 = ' + dec);
     }
-    var places = ri(rng, 1, 2), val = ri(rng, 1, Math.pow(10, places + 1) - 1);
-    var f2 = F(val, Math.pow(10, places));
-    return P(E(M.fToDec(f2) + ' = □'), A_num(f2, frac(f2)), M.fToDec(f2) + ' = ' + frac(f2));
+    // 소수 → 분수 (약분하지 않은 n/10 모양 그대로 표시)
+    var frHtml = '<span class="fr"><span class="fn">' + n + '</span><span class="fd">10</span></span>';
+    return P(E('0.' + n + ' = □'), A_num(f, frHtml), '0.' + n + ' = ' + n + '/10');
   };
   // 분수의 곱셈
   G.fmul = function (rng, p) {
@@ -306,6 +305,11 @@
       return P(E(decStr(base, 1) + '의 1/10 = □'), A_num(M.parseNum(decStr(v, 2)), decStr(v, 2)), decStr(base, 1) + ' ÷ 10 = ' + decStr(v, 2));
     }
     // 소수의 크기 비교
+    if (p.places === 1) { // 3-1 6단원: 소수 첫째 자리까지만 (1.1~14.9)
+      var x1 = ri(rng, 11, 149) / 10, y1 = ri(rng, 11, 149) / 10;
+      if (Math.abs(x1 - y1) < 1e-9) return null;
+      return P(E(decStr(x1, 1) + ' □ ' + decStr(y1, 1)), A_sym(x1 > y1 ? '>' : '<'), decStr(x1, 1) + ' ' + (x1 > y1 ? '>' : '<') + ' ' + decStr(y1, 1));
+    }
     var pl2 = ri(rng, 1, 3);
     var x = Number((ri(rng, 1, 999) / Math.pow(10, pl2)).toFixed(pl2));
     var y = Number((ri(rng, 1, 999) / Math.pow(10, pl2)).toFixed(pl2));

@@ -117,6 +117,16 @@
   }
   function E(s) { return '<span class="eq">' + renderExpr(s) + '</span>'; }
   function QT(s) { return '<span class="qtext">' + s + '</span>'; }
+  // 화살표 문제 공용 틀 (v3.5): 위 연한 카드에 주어진 식 → 가운데 굵은 ↓ → 아래에 채울 식(1~2줄)
+  // 두 줄은 .arows 그리드(화살표 열 + 식 열)로 묶어 → 와 식 기호가 세로로 나란히 정렬된다.
+  function arrowFig(topStr, rowStrs) {
+    var rows = rowStrs.map(function (s) {
+      return '<span class="ar">→</span><span class="aeq">' + renderExpr(s) + '</span>';
+    }).join('');
+    return '<span class="arrowfig"><span class="atop">' + E(topStr) + '</span>' +
+      '<span class="adown" aria-hidden="true">↓</span>' +
+      '<span class="arows">' + rows + '</span></span>';
+  }
 
   // ---------- 세로셈 (자릿수 점선 격자) ----------
   function padLeft(s, n) { while (s.length < n) s = ' ' + s; return s; }
@@ -325,7 +335,7 @@
 
   global.MD3 = {
     makeRng: makeRng, hashStr: hashStr, F: F, frac: frac, fToDec: fToDec, parseNum: parseNum, gcd: gcd, lcm: lcm,
-    divisors: divisors, esc: esc, E: E, clockSvg: clockSvg, clockEmpty: clockEmpty, diagSplit: diagSplit, diagCombine: diagCombine,
+    divisors: divisors, esc: esc, E: E, arrowFig: arrowFig, clockSvg: clockSvg, clockEmpty: clockEmpty, diagSplit: diagSplit, diagCombine: diagCombine,
     longDiv: longDiv, vArith: vArith, vArithG1: vArithG1, fracSlot: fracSlot, tableHTML: tableHTML, ladderHTML: ladderHTML, BL: BL, A_num: A_num, A_series: A_series,
     A_sym: A_sym, A_time: A_time, A_clock: A_clock, A_rem: A_rem, A_grid: A_grid, A_custom: A_custom, A_unit: A_unit, P: P, numP: numP, intP: intP,
     withAnswer: withAnswer, ri: ri, pick: pick, shuffle: shuffle, between: between, parseSpec: parseSpec, workLines: workLines

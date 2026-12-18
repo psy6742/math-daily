@@ -298,7 +298,7 @@
       '<div class="set-row"><button class="sbtn green" id="btnExport">⬇️ 내보내기</button><button class="sbtn" id="btnImport">⬆️ 불러오기</button><input type="file" id="importFile" accept=".json,application/json,text/plain" hidden></div></div>' +
       '<div class="set-block"><h4>🎒 오늘의 도전</h4><p>아이의 오늘 도전 기록(차수·결과)을 처음부터 다시 시작하게 해요. 단계별 최고 기록은 그대로 남아요.</p>' +
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px">일일 연산 챌린지 v3.4.1 · 기기 localStorage에만 저장 · 서버로 보내는 정보 없음 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>'
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px">일일 연산 챌린지 v3.5 · 기기 localStorage에만 저장 · 서버로 보내는 정보 없음 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>'
     );
     $('#setClose').addEventListener('click', closeModal);
     $('#btnExport').addEventListener('click', exportData);
@@ -464,7 +464,7 @@
     var kind = uiOf(p), ans = (p && p.ans) || {}, ui = ans.ui || {};
     if (kind === 'boxes') {
       var n = (ui.n != null) ? ui.n : (ans.parts ? ans.parts.length : countBlanks(p.html));
-      return { ui: 'boxes', vals: new Array(n).fill(''), sel: (ui.start != null ? ui.start : 0), max: ui.max || null, need: ui.need || null, join: ui.join || null };
+      return { ui: 'boxes', vals: new Array(n).fill(''), sel: (ui.start != null ? ui.start : 0), max: ui.max || null, need: ui.need || null, join: ui.join || null, units: ui.units || null };
     }
     if (kind === 'frac') return { ui: 'frac', w: '', n: '', d: '', sel: 'n' };
     if (kind === 'mixed') return { ui: 'mixed', w: '', n: '', d: '', sel: 'w' };
@@ -532,7 +532,7 @@
   function vdivGridHTML(e, part) {
     var cells = part === 'q' ? e.q : e.r;
     var out = '<span class="vgrid vdivgrid ' + part + 'grid">';
-    for (var j = 0; j < 5; j++) out += '<button type="button" class="vcell' + (e.part === part && j === e.sel ? ' sel' : '') + '" data-vp="' + part + '" data-vi="' + j + '">' + esc(cells[j] || '') + '</button>';
+    for (var j = 0; j < 5; j++) out += '<button type="button" class="vcell' + (e.part === part && j === e.sel ? ' sel' : '') + (cells[j] ? ' filled' : '') + '" data-vp="' + part + '" data-vi="' + j + '">' + esc(cells[j] || '') + '</button>';
     return out + '</span>';
   }
   function problemHTMLForEntry(p, e) {
@@ -584,6 +584,7 @@
         if (tm === undefined || tm === '') return th ? (th + '시') : '';
         return th + '시 ' + tm + '분';
       }
+      if (e.units) return e.vals.map(function (v, i) { return v ? (v + (e.units[i] || '')) : ''; }).filter(function (x) { return x !== ''; }).join(' ');
       if (e.join === 'concat') return e.vals.join('');
       return e.vals.join(', ');
     }
@@ -608,6 +609,7 @@
         if (dm === undefined || dm === '') return dh ? (dh + '시') : '';
         return (dh + '시 ' + dm + '분').trim();
       }
+      if (e.units) return e.vals.map(function (v, i) { return v ? (v + (e.units[i] || '')) : '—'; }).join(' ');
       return e.vals.filter(function (x) { return x !== ''; }).join(', ');
     }
     if (e.ui === 'frac') return (e.n || e.d) ? (e.n + '/' + e.d) : '';
@@ -739,7 +741,7 @@
       $$('#kProb [data-vp]').forEach(function (b) {
         var vp = b.getAttribute('data-vp'), vi = +b.getAttribute('data-vi');
         var arr = vp === 'q' ? e.q : e.r;
-        b.textContent = arr[vi] || ''; b.classList.toggle('sel', e.part === vp && e.sel === vi);
+        b.textContent = arr[vi] || ''; b.classList.toggle('sel', e.part === vp && e.sel === vi); b.classList.toggle('filled', !!arr[vi]);
       });
     } else {
       var b0 = document.getElementById('kBlank');
@@ -871,7 +873,9 @@
     if (isDrawClock(st)) return renderKidDrawClock();
     var kind = e.ui;
     var plainLen = String(p.html).replace(/<[^>]+>/g, '').length;
-    var lenCls = plainLen > 46 ? ' kprob-sm' : (plainLen > 24 ? ' kprob-md' : '');
+    var isArrow = /class="arrowfig"/.test(String(p.html));
+    var isUnitSum = /class="uvert"|class="hunitsum"|class="lunitsum"/.test(String(p.html));
+    var lenCls = isArrow ? '' : (isUnitSum && plainLen > 24 ? ' kprob-md' : (plainLen > 46 ? ' kprob-sm' : (plainLen > 24 ? ' kprob-md' : '')));
     var center = '<div class="kprob kprob-' + kind + lenCls + '" id="kProb">' + problemHTMLForEntry(p, e) + '</div>';
     $('#screenKid').innerHTML = kidHeaderHTML() +
       '<div class="kbody">' +

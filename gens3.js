@@ -73,7 +73,7 @@
     return P(E(fMix(Aa) + ' ÷ ' + fMix(Bb) + ' = □'), A_num(r9, frac(r9)), fMix(Aa) + ' ÷ ' + fMix(Bb) + ' = ' + frac(Aa) + ' × ' + frac(F(Bb.d, Bb.n)) + ' = ' + fMix(r9));
   };
 
-  // 나눗셈 기초 (똑같이 묶어 덜어내기) — 덜어내는 식 → 18 ÷ □ = □
+  // 나눗셈 기초 (똑같이 묶어 덜어내기) — 덜어내는 식(위 카드) → ↓ → a ÷ □ = □ (v3.5 화살표 2단 틀)
   G.divShare = function (rng, p) {
     return retry(rng, function () {
       var b = ri(rng, 2, 9), q = ri(rng, 2, 8), a = b * q;
@@ -82,9 +82,9 @@
       for (var i = 0; i < q; i++) sub += ' - ' + b;
       sub += ' = 0';
       var ans = A_series([F(b), F(q)], b + ', ' + q, true, '');
-      ans.ui = { kind: 'boxes', max: [2, 2], need: [0, 1], join: 'comma' };
+      ans.ui = { kind: 'boxes', max: [1, 1], need: [0, 1], join: 'comma' };
       ans.parts = [String(b), String(q)];
-      var html = E(sub + '  →  ' + a + ' ÷ □ = □');
+      var html = M.arrowFig(sub, [a + ' ÷ □ = □']);
       return P(html, ans, sub + ' → ' + a + ' ÷ ' + b + ' = ' + q);
     });
   };
@@ -106,9 +106,20 @@
       return P(E(M.fToDec(M.parseNum(String(n2))) + '의 10배 = □'), A_num(M.parseNum(String(Number((n2 * 10).toFixed(pl)))), String(Number((n2 * 10).toFixed(pl)))), n2 + ' × 10');
     }
     if (p.mode === 'readCount') {
-      var pl = ri(rng, 1, 2), cnt = ri(rng, 1, 9), unit = Math.pow(10, -pl);
-      var v = Number((cnt * unit).toFixed(pl));
-      return P(E('0.' + (pl === 1 ? '1' : '01') + '이 ' + cnt + '개인 수 = □'), A_num(M.parseNum(String(v)), String(v)), '0.' + (pl === 1 ? '1' : '01') + ' × ' + cnt + ' = ' + v);
+      // 3-1 6단원 4) 소수 알아보기: 소수 첫째 자리(0.1)만, 두 가지 문장 형태를 랜덤하게
+      var cnt = ri(rng, 1, 99);
+      var valStr = (cnt % 10 === 0) ? String(cnt / 10) : (cnt / 10).toFixed(1);
+      var f = F(cnt, 10);
+      if (rng() < 0.5) {
+        // 0.1이 25개인 수는 ( )입니다.
+        var html1 = '<span class="dectext"><span class="dtq">0.1이 ' + cnt + '개인 수는</span><span class="blank qblank"></span><span class="dtq">입니다.</span></span>';
+        return P(html1, A_num(f, valStr), '0.1 × ' + cnt + ' = ' + valStr);
+      }
+      // 3.5는 0.1이 ( )개인 수입니다.  (숫자 읽기에 맞는 조사: 2·4·5·9 → 는, 나머지 → 은)
+      var last = cnt % 10;
+      var josa = (last === 2 || last === 4 || last === 5 || last === 9) ? '는' : '은';
+      var html2 = '<span class="dectext"><span class="dtq">' + valStr + josa + ' 0.1이</span><span class="blank qblank"></span><span class="dtq">개인 수입니다.</span></span>';
+      return P(html2, A_num(F(cnt), String(cnt)), valStr + ' ÷ 0.1 = ' + cnt);
     }
     return baseDecBasic(rng, p);
   };
@@ -180,13 +191,13 @@
     });
   };
 
-  // ---- 단위 합·차 (가로/세로 — 단위까지 답해야 하는 문제: 아이가 단위 버튼으로 단위를 고른다) ----
+  // ---- 단위 합·차 (가로/세로 — 길이·시간은 해답 칸을 단위별로 쪼개고, 들이·무게는 단위 버튼 입력) ----
   G.unitsum = function (rng, p) {
     var kind = p.kind, op = p.op || '+', form = p.form || 'h';
     var opS = op === '+' ? '+' : '−';
     var ans, html, sol;
     if (kind === 'length') {
-      // 6m 50cm + 3m 10cm 꼴 (받아올림·받아내림 없음)
+      // 2-2 3단원: 6m 50cm + 3m 10cm 꼴 (받아올림·받아내림 없음) — 해답은 □m □cm 로 쪼개 입력 (v3.5)
       return retry(rng, function () {
         var am = ri(rng, 1, 6), bm = ri(rng, 1, 3), ac, bc;
         if (op === '+') {
@@ -194,32 +205,55 @@
           if (ac + bc > 99) return null;
         } else {
           if (am <= bm) return null;
-          ac = ri(rng, 21, 98); bc = ri(rng, 11, ac);
+          ac = ri(rng, 22, 98); bc = ri(rng, 11, ac - 1); // cm 차 ≥ 1
         }
         var total = op === '+' ? (am * 100 + ac) + (bm * 100 + bc) : (am * 100 + ac) - (bm * 100 + bc);
         var rm = Math.floor(total / 100), rc = total % 100;
+        if (rm < 1 || rm > 9 || rc < 1 || rc > 99) return null; // 초과 단위 금지 (cm 1~99)
         var aStr = am + 'm ' + ac + 'cm', bStr = bm + 'm ' + bc + 'cm';
-        var ansHtml = rm + 'm' + (rc ? ' ' + rc + 'cm' : '');
+        var ansHtml = rm + 'm ' + rc + 'cm';
         var body = form === 'v'
-          ? '<span class="uvert"><span class="ur">' + aStr + '</span><span class="ur"><b>' + opS + '</b> ' + bStr + '</span><i class="uline"></i><span class="ur ans">' + BL + '</span></span>'
-          : E(aStr + ' ' + opS + ' ' + bStr + ' = □');
+          ? '<span class="uvert"><span class="ur">' + aStr + '</span><span class="ur"><b>' + opS + '</b> ' + bStr + '</span><i class="uline"></i><span class="ur ans"><span class="blank ansblank"></span>m <span class="blank ansblank"></span>cm</span></span>'
+          : '<span class="lunitsum"><span class="lgrp">' + aStr + ' <span class="uop">' + opS + '</span> ' + bStr + ' <span class="uop">=</span></span><span class="lans"><span class="blank qblank"></span><span class="ul">m</span> <span class="blank qblank"></span><span class="ul">cm</span></span></span>';
         var ans = M.A_unit(total, ['m', 'cm'], { 'm': 100, 'cm': 1 }, ansHtml);
+        ans.ui = { kind: 'boxes', max: [2, 2], need: [0, 1], join: 'unit', units: ['m', 'cm'] };
+        ans.parts = [String(rm), String(rc)];
         return P(body, ans, aStr + ' ' + opS + ' ' + bStr + ' = ' + ansHtml);
       });
     }
-    var baseMain = kind === 'vol' ? 1000 : kind === 'mass' ? 1000 : 60;
-    var unitMain = kind === 'vol' ? 'L' : kind === 'mass' ? 'kg' : '시간';
-    var unitSub = kind === 'vol' ? 'mL' : kind === 'mass' ? 'g' : '분';
+    if (kind === 'time') {
+      // 3-1 5단원 4)·5) 시간의 합, 6)·7) 시간의 차 — ○시간 ○분 ○초, 해답은 □시간 □분 □초 로 쪼개 입력 (v3.5)
+      // 초과 단위 금지: 분 1~59, 초 1~59 (해답도 분·초가 1~59가 되게)
+      return retry(rng, function () {
+        var h1 = ri(rng, 1, 4), h2 = ri(rng, 1, 4);
+        var m1 = ri(rng, 1, 59), m2 = ri(rng, 1, 59);
+        var s1 = ri(rng, 1, 59), s2 = ri(rng, 1, 59);
+        var a1 = h1 * 3600 + m1 * 60 + s1, b1 = h2 * 3600 + m2 * 60 + s2;
+        if (op === '+') { if (a1 + b1 > 9 * 3600) return null; }
+        else if (a1 <= b1) return null;
+        var tot = op === '+' ? a1 + b1 : a1 - b1;
+        var rh = Math.floor(tot / 3600), rmv = Math.floor((tot % 3600) / 60), rs = tot % 60;
+        if (rh < 1 || rh > 9 || rmv < 1 || rmv > 59 || rs < 1 || rs > 59) return null;
+        var aStr = h1 + '시간 ' + m1 + '분 ' + s1 + '초', bStr = h2 + '시간 ' + m2 + '분 ' + s2 + '초';
+        var ansHtml = rh + '시간 ' + rmv + '분 ' + rs + '초';
+        var body = form === 'v'
+          ? '<span class="uvert"><span class="ur">' + aStr + '</span><span class="ur"><b>' + opS + '</b> ' + bStr + '</span><i class="uline"></i><span class="ur ans"><span class="blank ansblank"></span>시간 <span class="blank ansblank"></span>분 <span class="blank ansblank"></span>초</span></span>'
+          : '<span class="hunitsum"><span class="hgrp">' + E(aStr + ' ' + opS + ' ' + bStr) + '</span><span class="hgrp">' + E('=') + '<span class="blank qblank"></span>시간 <span class="blank qblank"></span>분 <span class="blank qblank"></span>초</span></span>';
+        var ans = M.A_unit(tot, ['시간', '분', '초'], { '시간': 3600, '분': 60, '초': 1 }, ansHtml);
+        ans.ui = { kind: 'boxes', max: [2, 2, 2], need: [0, 1, 2], join: 'unit', units: ['시간', '분', '초'] };
+        ans.parts = [String(rh), String(rmv), String(rs)];
+        return P(body, ans, aStr + ' ' + opS + ' ' + bStr + ' = ' + ansHtml);
+      });
+    }
+    var baseMain = kind === 'vol' ? 1000 : 1000;
+    var unitMain = kind === 'vol' ? 'L' : 'kg';
+    var unitSub = kind === 'vol' ? 'mL' : 'g';
     var factors = {}; factors[unitMain] = baseMain; factors[unitSub] = 1;
     return retry(rng, function () {
-      var a1, b1;
-      if (kind === 'time') { a1 = ri(rng, 1, 4) * 60 + ri(rng, 1, 11) * 5; b1 = ri(rng, 1, 3) * 60 + ri(rng, 1, 11) * 5; }
-      else {
-        var main1 = kind === 'vol' ? ri(rng, 1, 5) : ri(rng, 1, 4);
-        var main2 = kind === 'vol' ? ri(rng, 1, 3) : ri(rng, 1, 2);
-        var sub1 = ri(rng, 1, 5) * 100, sub2 = ri(rng, 1, 4) * 100;
-        a1 = main1 * 1000 + sub1; b1 = main2 * 1000 + sub2;
-      }
+      var main1 = kind === 'vol' ? ri(rng, 1, 5) : ri(rng, 1, 4);
+      var main2 = kind === 'vol' ? ri(rng, 1, 3) : ri(rng, 1, 2);
+      var sub1 = ri(rng, 1, 5) * 100, sub2 = ri(rng, 1, 4) * 100;
+      var a1 = main1 * 1000 + sub1, b1 = main2 * 1000 + sub2;
       if (op === '-' && a1 <= b1) return null;
       var tot = op === '+' ? a1 + b1 : a1 - b1;
       var main = Math.floor(tot / baseMain), sub = tot % baseMain;
@@ -259,8 +293,19 @@
     var k = p.kind;
     if (k === 'cmmmix') return baseConv(rng, { kind: rng() < 0.5 ? 'mmcm' : 'cmmm' });
     if (k === 'mkmmix') {
-      if (rng() < 0.5) { var km = ri(rng, 2, 9); return P(E(km + ' km = □ m'), A_num(F(km * 1000), String(km * 1000)), km + ' km = ' + (km * 1000) + ' m'); }
-      var m = ri(rng, 2, 9) * 1000; return P(E(m + ' m = □ km'), A_num(F(m / 1000), String(m / 1000)), m + ' m = ' + (m / 1000) + ' km');
+      // 3-1 5단원 2) m를 km로, km를 m로 바꾸기 — 잠수네 수준의 복합 단위 변환 (v3.5)
+      // 5065m = □km □m, 8400m = □km □m, 2km 523m = □m, 5km 20m = □m — 초과 단위 금지 (m 1~999)
+      if (rng() < 0.5) {
+        var kmv = ri(rng, 1, 9), rem = ri(rng, 1, 999); // m 1~999
+        var mTot = kmv * 1000 + rem;
+        var ansK = M.A_unit(mTot, ['km', 'm'], { 'km': 1000, 'm': 1 }, kmv + 'km ' + rem + 'm');
+        ansK.ui = { kind: 'boxes', max: [2, 3], need: [0, 1], join: 'unit', units: ['km', 'm'] };
+        ansK.parts = [String(kmv), String(rem)];
+        return P(E(mTot + ' m = □km □m'), ansK, mTot + ' m = ' + kmv + ' km ' + rem + ' m');
+      }
+      var km2 = ri(rng, 1, 9), m2 = ri(rng, 1, 999); // m 1~999
+      var tot2 = km2 * 1000 + m2;
+      return intP(E(km2 + ' km ' + m2 + ' m = □ m'), tot2, km2 + ' km ' + m2 + ' m = ' + tot2 + ' m');
     }
     if (k === 'mlLmix') {
       if (rng() < 0.5) { var L = ri(rng, 2, 9); return P(E(L + ' L = □ mL'), A_num(F(L * 1000), String(L * 1000)), L + ' L = ' + (L * 1000) + ' mL'); }
@@ -270,7 +315,26 @@
       if (rng() < 0.5) { var kg = ri(rng, 2, 9); return P(E(kg + ' kg = □ g'), A_num(F(kg * 1000), String(kg * 1000)), kg + ' kg = ' + (kg * 1000) + ' g'); }
       var g = ri(rng, 2, 9) * 1000; return P(E(g + ' g = □ kg'), A_num(F(g / 1000), String(g / 1000)), g + ' g = ' + (g / 1000) + ' kg');
     }
-    if (k === 'timeMix') return baseConv(rng, { kind: rng() < 0.5 ? 'minsec' : 'minsec2' });
+    if (k === 'timeMix') {
+      // 3-1 5단원 3) 분과 초의 관계 — 초는 반드시 1~59 (초과 단위 금지), 양방향 랜덤 (v3.5)
+      var tsel = ri(rng, 1, 3);
+      if (tsel === 1) { // ○분 ○초 = □초
+        var mm = ri(rng, 1, 9), ss = ri(rng, 1, 59);
+        var totS = mm * 60 + ss;
+        return P(E(mm + ' 분 ' + ss + ' 초 = □ 초'), A_num(F(totS), String(totS)), mm + ' 분 ' + ss + ' 초 = ' + totS + ' 초');
+      }
+      if (tsel === 2) { // ○분 = □초
+        var mm2 = ri(rng, 2, 9);
+        return P(E(mm2 + ' 분 = □ 초'), A_num(F(mm2 * 60), String(mm2 * 60)), mm2 + ' 분 = ' + (mm2 * 60) + ' 초');
+      }
+      // ○초 = □분 □초 (칸 쪼개기, 분 1~9 · 초 1~59)
+      var fm = ri(rng, 1, 9), fs = ri(rng, 1, 59);
+      var totS2 = fm * 60 + fs;
+      var ansT = M.A_unit(totS2, ['분', '초'], { '분': 60, '초': 1 }, fm + '분 ' + fs + '초');
+      ansT.ui = { kind: 'boxes', max: [2, 2], need: [0, 1], join: 'unit', units: ['분', '초'] };
+      ansT.parts = [String(fm), String(fs)];
+      return P(E(totS2 + ' 초 = □분 □초'), ansT, totS2 + ' 초 = ' + fm + ' 분 ' + fs + ' 초');
+    }
     return baseConv(rng, p);
   };
 

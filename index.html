@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="일일 연산">
 <meta name="theme-color" content="#2B4067">
-<title>일일 연산 챌린지 v3.4.1 — 초등 1~6학년 10문제</title>
+<title>일일 연산 챌린지 v3.5 — 초등 1~6학년 10문제</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -241,11 +241,35 @@ button,.chip,.strow,.sbtn,.modebtn,.iconbtn,.kbtn,.kparent,.startbtn,.pickbtn,.v
 .clabel .cmin{font-size:1em;font-weight:700}
 .clockwrap .clabel small{display:none}
 /* 가지치기 도식 (여러 가지 방법으로 덧셈·뺄셈) */
-.mfig{position:relative;display:inline-block;width:13em;height:6.5em;vertical-align:middle}
+.mfig{position:relative;display:inline-block;width:13em;height:calc(13em * 198 / 324);vertical-align:middle}
 .mfig .mlines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;display:block}
 .mfig .mlines text{font-family:inherit}
 .mfig .mbox{position:absolute;display:flex;align-items:center;justify-content:center;border:2px solid var(--ink);border-radius:3px;background:#fff;box-sizing:border-box}
 .mfig .mbox .blank{min-width:0;width:100%;height:100%;margin:0;border:0;background:transparent;display:flex;align-items:center;justify-content:center;color:var(--navy);font-weight:700}
+/* 화살표 문제 2단 틀: 위 연한 카드(주어진 식) → ↓ → 아래 채울 식 (v3.5) */
+.arrowfig{display:inline-flex;flex-direction:column;align-items:center;gap:.08em;line-height:1.2;vertical-align:middle}
+.arrowfig .atop{display:inline-flex;align-items:center;justify-content:center;background:#F1F5FB;border:1.5px solid #D6E0EF;border-radius:.36em;padding:.12em .55em}
+.arrowfig .adown{font-weight:900;color:var(--navy);line-height:.95}
+.arrowfig .arows{display:inline-grid;grid-template-columns:auto auto;column-gap:.3em;row-gap:.12em;align-items:center;justify-items:start}
+.arrowfig .ar{font-weight:900;color:var(--ink2);line-height:1}
+.arrowfig .aeq{display:inline-flex;align-items:center;justify-content:flex-start;gap:.16em}
+.arrowfig .aeq .op{display:inline-block;vertical-align:middle;font-weight:700;margin:0;width:.72em;text-align:center}
+.arrowfig .aeq .blank{width:1.6em;min-width:1.6em;margin:0;padding:0;text-align:center}
+/* 소수 알아보기 문장형 (v3.5) */
+.dectext{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.1em .22em;line-height:1.35}
+.dectext .dtq{font-weight:700}
+/* 시간의 합·차 가로셈 (v3.5) */
+.hunitsum{display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.08em .5em;line-height:1.3}
+.hunitsum .hgrp{display:inline-flex;align-items:center;white-space:nowrap}
+.hunitsum .hgrp .eq{gap:.16em}
+.hunitsum .blank{margin:0 .06em}
+/* 길이의 합·차 가로셈 (v3.5): □m □cm 묶음이 줄바꿈에 어긋나지 않게 */
+.lunitsum{display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.08em .35em;line-height:1.3}
+.lunitsum .lgrp{white-space:nowrap}
+.lunitsum .uop{display:inline-block;font-weight:700;margin:0 .12em}
+.lunitsum .lans{display:inline-flex;align-items:center;white-space:nowrap}
+.lunitsum .ul{font-weight:700;margin:0 .12em 0 .04em}
+.lunitsum .blank{margin:0}
 .qline.rel2{display:flex;flex-direction:column;align-items:flex-start;gap:.16em}
 .qline.rel2 .relrow{display:flex;align-items:center;gap:.3em;line-height:1.3}
 .qline.rel2 .relrow:last-child{padding-left:1.05em}
@@ -405,6 +429,10 @@ button.kli{width:100%;text-align:left;font-family:inherit;color:inherit;cursor:p
 .kprob #vGrid .vcell{border-color:transparent;background:transparent;box-shadow:none}
 .kprob #vGrid .vcell.filled{border:3px dashed #A8BCD8;background:#EAF2FE}
 .kprob #vGrid .vcell.sel{border-style:solid;border-color:var(--orange);background:#FFF3E2;box-shadow:0 0 0 3px rgba(233,137,59,.22)}
+/* 나눗셈 세로셈 상단 5칸도 동일하게: 안 누른 빈 칸은 투명, 선택한 칸·숫자가 입력된 칸만 보인다 (v3.5) */
+.kprob .vdivgrid .vcell{border-color:transparent;background:transparent;box-shadow:none}
+.kprob .vdivgrid .vcell.filled{border:2.5px dashed #A8BCD8;background:#EAF2FE}
+.kprob .vdivgrid .vcell.sel{border-style:solid;border-color:var(--orange);background:#FFF3E2;box-shadow:0 0 0 3px rgba(233,137,59,.22)}
 .kprob .vgrid .vcell:active{transform:translateY(1px)}
 .kprob .vgrid.shake{animation:shake .28s}
 .kprob .ldiv .lq .vgrid .vcell{width:1.06em;height:1.04em;border-radius:6px}
@@ -450,6 +478,20 @@ button.kli{width:100%;text-align:left;font-family:inherit;color:inherit;cursor:p
 .kprob .mfig{font-size:.86em}
 .kprob .mfig .mbox .kbox{width:100%;height:100%;min-width:0;margin:0;border-radius:5px;border-width:2.5px;font-size:.78em;padding:0;box-shadow:none}
 .kprob .mfig .mbox .kbox.sel{box-shadow:0 0 0 2px rgba(233,137,59,.3)}
+/* 화살표 문제 (v3.5): 글자·빈칸을 키우고 위 카드 → ↓ → 아래 1~2줄 */
+.kprob .arrowfig{font-size:.8em;gap:.07em}
+.kprob .arrowfig .atop{padding:.12em .55em;border-width:2.5px}
+.kprob .arrowfig .adown{font-size:.85em}
+.kprob .arrowfig .ar{font-size:.95em}
+.kprob .arrowfig .arows{column-gap:.34em;row-gap:.15em}
+.kprob .arrowfig .aeq{font-size:1.1em;gap:.16em}
+.kprob .arrowfig .aeq .op{width:.78em}
+.kprob .arrowfig .aeq .kbox{width:1.55em;min-width:1.55em;height:1.2em;font-size:.86em;padding:0;margin:0}
+/* 소수 알아보기 문장형 · 시간·길이 가로셈 (v3.5) */
+.kprob .dectext{font-size:.8em}
+.kprob .hunitsum{font-size:.86em}
+.kprob .lunitsum{font-size:.86em}
+.kprob .dectext .kblank,.kprob .hunitsum .kblank,.kprob .lunitsum .kblank{min-width:1.6em;height:1.2em;padding:0 .18em}
 .kprob .v1grid{font-size:1.12em}
 .kprob .v1grid .v1c{padding:0}
 .kprob .v1grid .kbox{min-width:1.05em;width:1.05em;height:1.05em;font-size:.86em;border-width:2.5px;border-radius:7px;margin:0;padding:0}
@@ -545,6 +587,12 @@ button.kli{width:100%;text-align:left;font-family:inherit;color:inherit;cursor:p
 .rrow .rq .vert .vc{width:1.1em}
 .rrow .rq .dfig{zoom:.46}
 .rrow .rq .mfig{zoom:.42}
+.rrow .rq .arrowfig{zoom:.62}
+.rrow .rq .arrowfig .atop{border-width:1px;padding:.05em .3em;border-radius:.3em}
+.rrow .rq .arrowfig .aeq .rvblank{min-width:1.15em;padding:0 .05em}
+.rrow .rq .dectext{font-size:.95em}
+.rrow .rq .hunitsum{font-size:.9em}
+.rrow .rq .lunitsum{font-size:.95em}
 .rrow .rq .v1grid{zoom:.5}
 .rrow .rq .fracslot{zoom:.55}
 .rrow .rq .kblank,.rrow .rq .kbox{min-width:1.1em;padding:0 .15em;font-size:.88em}

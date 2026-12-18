@@ -146,13 +146,27 @@
   };
   // 곱셈구구 (한 단 집중 / 종합)
   G.gugudan = function (rng, p) {
-    var dan = p.dan;
-    if (dan === 'mix') { dan = ri(rng, 1, 9); }
-    else if (Array.isArray(dan)) { dan = pick(rng, dan); }
-    var n = ri(rng, 1, 9);
-    var s = dan * n;
-    if (rng() < 0.5) return intP(E(dan + ' × ' + n + ' = □'), s, dan + ' × ' + n + ' = ' + s);
-    return intP(E(n + ' × ' + dan + ' = □'), s, n + ' × ' + dan + ' = ' + s);
+    var dan0 = p.dan;
+    if (dan0 === 'mix') { // 종합만 순서를 섞는다
+      var dm = ri(rng, 1, 9), nm = ri(rng, 1, 9), sm = dm * nm;
+      if (rng() < 0.5) return intP(E(nm + ' × ' + dm + ' = □'), sm, nm + ' × ' + dm + ' = ' + sm);
+      return intP(E(dm + ' × ' + nm + ' = □'), sm, dm + ' × ' + nm + ' = ' + sm);
+    }
+    if (Array.isArray(dan0)) { // 1의 단과 0의 단 — 단이 항상 곱하기 앞
+      var d1 = pick(rng, dan0), n1 = ri(rng, 1, 9), s1 = d1 * n1;
+      return intP(E(d1 + ' × ' + n1 + ' = □'), s1, d1 + ' × ' + n1 + ' = ' + s1);
+    }
+    // 'N의 단' (2~9): 단이 항상 곱하기 앞에 온다 (2 × 3, 3 × 2가 아니라).
+    // 한 단의 사실은 9개뿐이라, 10문제 세트는 'N × 1'~'N × 9' + 'N × □ = 답' 1문제로 채운다.
+    if (!p.__gbag || p.__gbagDan !== dan0 || !p.__gbag.length) {
+      var bag = []; for (var bi = 1; bi <= 9; bi++) bag.push({ n: bi, box: false });
+      bag.push({ n: ri(rng, 1, 9), box: true });
+      p.__gbag = shuffle(rng, bag); p.__gbagDan = dan0;
+    }
+    var it = p.__gbag.pop();
+    var s2 = dan0 * it.n;
+    if (it.box) return intP(E(dan0 + ' × □ = ' + s2), it.n, dan0 + ' × ' + it.n + ' = ' + s2);
+    return intP(E(dan0 + ' × ' + it.n + ' = □'), s2, dan0 + ' × ' + it.n + ' = ' + s2);
   };
   // 곱셈구구에서 □ 안의 수
   G.guguBox = function (rng, p) {
@@ -161,36 +175,43 @@
     return intP(E(dan + ' × □ = ' + s), n, dan + ' × ' + n + ' = ' + s);
   };
   // 여러 가지 방법으로 덧셈·뺄셈하기 — 가지치기 도식 2종 (순차 ①→② / 십의 자리·일의 자리 따로 ①,②→③)
+  // v3.5: 두 수는 각 자리를 따로 놓고(두 자리 수 보장), 자릿수별로 선 끝을 정확히 맞춘다.
+  //  · seq   : 분홍 = 첫째 수 전체 + 둘째 수의 십의 자리 → ①,  하늘 = ① + 둘째 수의 일의 자리 → ②
+  //  · branch: 분홍 = 십의 자리끼리 → ①,  하늘 = 일의 자리끼리 → ②,  초록 = ① + ② → ③
   function mfigHTML(type, a, b, op) {
     var opS = op === '+' ? '+' : '−';
-    var W = 320, H = 160;
+    var W = 324, H = 198;
     function pct(x, y, w, h) { return 'left:' + (x / W * 100).toFixed(2) + '%;top:' + (y / H * 100).toFixed(2) + '%;width:' + (w / W * 100).toFixed(2) + '%;height:' + (h / H * 100).toFixed(2) + '%'; }
     var pink = '#E45A9A', blue = '#4A9FD8', green = '#57B26A';
+    var da = String(a), db = String(b);
+    var aT = 102, aO = 126, opX = 162, bT = 198, bO = 222, ty = 36;
+    var digits = '<text x="' + aT + '" y="' + ty + '" text-anchor="middle" font-size="30" font-weight="800" fill="#1d2433">' + da[0] + '</text>' +
+      '<text x="' + aO + '" y="' + ty + '" text-anchor="middle" font-size="30" font-weight="800" fill="#1d2433">' + da[1] + '</text>' +
+      '<text x="' + opX + '" y="' + ty + '" text-anchor="middle" font-size="30" font-weight="800" fill="#1d2433">' + opS + '</text>' +
+      '<text x="' + bT + '" y="' + ty + '" text-anchor="middle" font-size="30" font-weight="800" fill="#1d2433">' + db[0] + '</text>' +
+      '<text x="' + bO + '" y="' + ty + '" text-anchor="middle" font-size="30" font-weight="800" fill="#1d2433">' + db[1] + '</text>';
     var lines, labels, box1, box2, box3;
     if (type === 'seq') {
-      lines = '<path d="M48 30 H98 M162 30 H182 M73 30 V44 H172 V30" stroke="' + pink + '" />' +
-        '<path d="M184 30 H204 M194 30 V112 H122 V98 M104 98 H140" stroke="' + blue + '" />';
-      labels = '<text x="122.5" y="58.5" text-anchor="middle" font-size="12" fill="#777">①</text>' +
-        '<text x="122.5" y="125" text-anchor="middle" font-size="12" fill="#777">②</text>';
-      box1 = '<span class="mbox" style="' + pct(84, 63, 76, 26) + '"><span class="blank mblk"></span></span>';
-      box2 = '<span class="mbox" style="' + pct(84, 130, 76, 26) + '"><span class="blank mblk"></span></span>';
+      lines = '<path d="M93 43 H135 M114 43 V64 M190 43 H206 M198 43 V64 M114 64 H198" stroke="' + pink + '" />' +
+        '<path d="M126 125 H186 M156 125 V141 M214 43 H230 M222 43 V141 M156 141 H222" stroke="' + blue + '" />';
+      labels = '<text x="156" y="81" text-anchor="middle" font-size="15" font-weight="700" fill="#8a8f9a">①</text>' +
+        '<text x="189" y="157" text-anchor="middle" font-size="15" font-weight="700" fill="#8a8f9a">②</text>';
+      box1 = '<span class="mbox" style="' + pct(111, 87, 90, 30) + '"><span class="blank mblk"></span></span>';
+      box2 = '<span class="mbox" style="' + pct(144, 163, 90, 30) + '"><span class="blank mblk"></span></span>';
     } else {
-      lines = '<path d="M52 30 H72 M162 30 H182 M62 30 V50 L172 30" stroke="' + pink + '" />' +
-        '<path d="M74 30 H94 M184 30 H204 M84 30 L194 50 V30" stroke="' + blue + '" />' +
-        '<path d="M83 92 V116 H237 V92 M60 100 H106 M214 100 H260" stroke="' + green + '" />';
-      labels = '<text x="83" y="60.5" text-anchor="middle" font-size="12" fill="#777">①</text>' +
-        '<text x="237" y="60.5" text-anchor="middle" font-size="12" fill="#777">②</text>' +
-        '<text x="160" y="127.5" text-anchor="middle" font-size="12" fill="#777">③</text>';
-      box1 = '<span class="mbox" style="' + pct(45, 63, 76, 26) + '"><span class="blank mblk"></span></span>';
-      box2 = '<span class="mbox" style="' + pct(199, 63, 76, 26) + '"><span class="blank mblk"></span></span>';
-      box3 = '<span class="mbox" style="' + pct(122, 130, 76, 26) + '"><span class="blank mblk"></span></span>';
+      lines = '<path d="M94 43 H110 M102 43 V64 M190 43 H206 M198 43 L102 64" stroke="' + pink + '" />' +
+        '<path d="M118 43 H134 M126 43 L222 64 M214 43 H230 M222 43 V64" stroke="' + blue + '" />' +
+        '<path d="M72 125 H132 M102 125 V141 M192 125 H252 M222 125 V141 M102 141 H222" stroke="' + green + '" />';
+      labels = '<text x="102" y="81" text-anchor="middle" font-size="15" font-weight="700" fill="#8a8f9a">①</text>' +
+        '<text x="222" y="81" text-anchor="middle" font-size="15" font-weight="700" fill="#8a8f9a">②</text>' +
+        '<text x="162" y="157" text-anchor="middle" font-size="15" font-weight="700" fill="#8a8f9a">③</text>';
+      box1 = '<span class="mbox" style="' + pct(57, 87, 90, 30) + '"><span class="blank mblk"></span></span>';
+      box2 = '<span class="mbox" style="' + pct(177, 87, 90, 30) + '"><span class="blank mblk"></span></span>';
+      box3 = '<span class="mbox" style="' + pct(117, 163, 90, 30) + '"><span class="blank mblk"></span></span>';
     }
     var svg = '<svg class="mlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' +
-      '<g fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + lines + '</g>' +
-      '<text x="73" y="22" text-anchor="middle" font-size="20" font-weight="800" fill="#1d2433">' + a + '</text>' +
-      '<text x="128" y="22" text-anchor="middle" font-size="20" font-weight="800" fill="#1d2433">' + opS + '</text>' +
-      '<text x="183" y="22" text-anchor="middle" font-size="20" font-weight="800" fill="#1d2433">' + b + '</text>' +
-      labels + '</svg>';
+      '<g fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' + lines + '</g>' +
+      digits + labels + '</svg>';
     return '<span class="mfig mfig-' + type + '">' + svg + box1 + box2 + (box3 || '') + '</span>';
   }
   G.method = function (rng, p) {
@@ -239,21 +260,21 @@
       return (r1 === f0 && r2 === f1) || (r1 === f1 && r2 === f0);
     };
   }
-  // 덧셈식↔뺄셈식 만들기 — 두 식 모두(6칸) 채우기
+  // 덧셈식↔뺄셈식 만들기 — 위 카드(주어진 식) → ↓ → 두 줄 식(6칸) 채우기 (v3.5 화살표 2단 틀)
   G.relEq = function (rng, p) {
     return retry(rng, function () {
       var a = ri(rng, p.lo || 10, p.hi || 40), b = ri(rng, p.lo || 10, p.hi || 40);
       var s = a + b; if (s > 99) return null;
-      var ui = { kind: 'boxes', max: [3, 3, 3, 3, 3, 3], need: [0, 1, 2, 3, 4, 5], join: 'comma' };
+      var ui = { kind: 'boxes', max: [2, 2, 2, 2, 2, 2], need: [0, 1, 2, 3, 4, 5], join: 'comma' };
       if (p.mode === 'sub') { // 뺄셈식을 보고 덧셈식 두 개
         var facts = [[a, b, s], [b, a, s]];
-        var html = '<span class="qline multi rel2"><span class="relrow">' + E(s + ' − ' + b + ' = ' + a + '  →  □ + □ = □') + '</span><span class="relrow">' + E('→  □ + □ = □') + '</span></span>';
+        var html = M.arrowFig(s + ' − ' + b + ' = ' + a, ['□ + □ = □', '□ + □ = □']);
         var ans = M.A_custom(relRowsCheck(facts), facts[0].join(', ') + ', ' + facts[1].join(', '), '');
         ans.ui = ui; ans.parts = [String(a), String(b), String(s), String(b), String(a), String(s)];
         return P(html, ans, s + ' − ' + b + ' = ' + a + ' → ' + a + ' + ' + b + ' = ' + s + ', ' + b + ' + ' + a + ' = ' + s);
       }
       var f2 = [[s, a, b], [s, b, a]];
-      var html2 = '<span class="qline multi rel2"><span class="relrow">' + E(a + ' + ' + b + ' = ' + s + '  →  □ − □ = □') + '</span><span class="relrow">' + E('→  □ − □ = □') + '</span></span>';
+      var html2 = M.arrowFig(a + ' + ' + b + ' = ' + s, ['□ − □ = □', '□ − □ = □']);
       var ans2 = M.A_custom(relRowsCheck(f2), f2[0].join(', ') + ', ' + f2[1].join(', '), '');
       ans2.ui = ui; ans2.parts = [String(s), String(a), String(b), String(s), String(b), String(a)];
       return P(html2, ans2, a + ' + ' + b + ' = ' + s + ' → ' + s + ' − ' + a + ' = ' + b + ', ' + s + ' − ' + b + ' = ' + a);
@@ -295,7 +316,7 @@
       return P(E(km + ' km ' + mm2 + ' m = □ m'), A_num(F(km * 1000 + mm2), String(km * 1000 + mm2)), km + ' km ' + mm2 + ' m = ' + (km * 1000 + mm2) + ' m'); }
     if (k === 'seccmin') { var sec = ri(rng, 2, 9) * 60; return intP(E(sec + ' 초 = □ 분'), sec / 60, sec + ' 초 = ' + (sec / 60) + ' 분'); }
     if (k === 'minsec') { var mn = ri(rng, 2, 9); return intP(E(mn + ' 분 = □ 초'), mn * 60, mn + ' 분 = ' + (mn * 60) + ' 초'); }
-    if (k === 'minsec2') { var m2 = ri(rng, 2, 9), s2 = ri(rng, 1, 9) * 10; return intP(E(m2 + ' 분 ' + s2 + ' 초 = □ 초'), m2 * 60 + s2, m2 + ' 분 ' + s2 + ' 초 = ' + (m2 * 60 + s2) + ' 초'); }
+    if (k === 'minsec2') { var m2 = ri(rng, 2, 9), s2 = ri(rng, 1, 59); return intP(E(m2 + ' 분 ' + s2 + ' 초 = □ 초'), m2 * 60 + s2, m2 + ' 분 ' + s2 + ' 초 = ' + (m2 * 60 + s2) + ' 초'); }
     if (k === 'hourmin') { var hr = ri(rng, 2, 5), mi = ri(rng, 1, 5) * 10; return intP(E(hr + ' 시간 ' + mi + ' 분 = □ 분'), hr * 60 + mi, hr + ' 시간 ' + mi + ' 분 = ' + (hr * 60 + mi) + ' 분'); }
     if (k === 'mlL') { var ml = ri(rng, 1, 9) * 1000 + ri(rng, 1, 9) * 100; return intP(E(ml + ' mL = □ L'), ml / 1000, ml + ' mL = ' + (ml / 1000) + ' L'); }
     if (k === 'Lml') { var L = ri(rng, 2, 9), mm3 = ri(rng, 1, 9) * 50;
@@ -309,7 +330,9 @@
     if (k === 'mcmMix') {
       if (rng() < 0.5) {
         var cmv = ri(rng, 101, 999);
+        if (cmv % 100 === 0) return null; // 0cm 같은 초과·빈 단위 방지
         var mm1 = Math.floor(cmv / 100), cc1 = cmv % 100;
+        if (cc1 < 1 || cc1 > 99 || mm1 < 1 || mm1 > 9) return null;
         var aa = A_series([F(mm1), F(cc1)], mm1 + ' m ' + cc1 + ' cm', true, '');
         aa.ui = { kind: 'boxes', max: [1, 3], need: [0, 1], join: 'comma' };
         aa.parts = [String(mm1), String(cc1)];
@@ -513,24 +536,25 @@
     if (t === 1) return intP(E(b + ' × ' + q + ' + □ = ' + a), r, b + ' × ' + q + ' + ' + r + ' = ' + a);
     return intP(E('□ × ' + q + ' + ' + r + ' = ' + a), b, b + ' × ' + q + ' + ' + r + ' = ' + a);
   };
-  // 곱셈과 나눗셈의 관계 — 곱셈식/나눗셈식에서 관계식 두 줄(6칸) 모두 채우기
+  // 곱셈과 나눗셈의 관계 — 위 카드(주어진 식) → ↓ → 두 줄 식(6칸) 채우기 (v3.5 화살표 2단 틀)
   G.muldivrel = function (rng, p) {
     return retry(rng, function () {
       var a = ri(rng, 2, 9), b = ri(rng, 2, 9);
       if (a === b) return null;
       var s = a * b;
-      var ui = { kind: 'boxes', max: [3, 3, 3, 3, 3, 3], need: [0, 1, 2, 3, 4, 5], join: 'comma' };
       if (p.dir === 'div') {
         var facts = [[s, a, b], [s, b, a]];
-        var html = '<span class="qline multi rel2"><span class="relrow">' + E(a + ' × ' + b + ' = ' + s + '  →  □ ÷ □ = □') + '</span><span class="relrow">' + E('→  □ ÷ □ = □') + '</span></span>';
+        var html = M.arrowFig(a + ' × ' + b + ' = ' + s, ['□ ÷ □ = □', '□ ÷ □ = □']);
         var ans = M.A_custom(relRowsCheck(facts), facts[0].join(', ') + ', ' + facts[1].join(', '), '');
-        ans.ui = ui; ans.parts = [String(s), String(a), String(b), String(s), String(b), String(a)];
+        ans.ui = { kind: 'boxes', max: [2, 1, 1, 2, 1, 1], need: [0, 1, 2, 3, 4, 5], join: 'comma' };
+        ans.parts = [String(s), String(a), String(b), String(s), String(b), String(a)];
         return P(html, ans, a + ' × ' + b + ' = ' + s + ' → ' + s + ' ÷ ' + a + ' = ' + b + ', ' + s + ' ÷ ' + b + ' = ' + a);
       }
       var f2 = [[a, b, s], [b, a, s]];
-      var html2 = '<span class="qline multi rel2"><span class="relrow">' + E(s + ' ÷ ' + a + ' = ' + b + '  →  □ × □ = □') + '</span><span class="relrow">' + E('→  □ × □ = □') + '</span></span>';
+      var html2 = M.arrowFig(s + ' ÷ ' + a + ' = ' + b, ['□ × □ = □', '□ × □ = □']);
       var ans2 = M.A_custom(relRowsCheck(f2), f2[0].join(', ') + ', ' + f2[1].join(', '), '');
-      ans2.ui = ui; ans2.parts = [String(a), String(b), String(s), String(b), String(a), String(s)];
+      ans2.ui = { kind: 'boxes', max: [1, 1, 2, 1, 1, 2], need: [0, 1, 2, 3, 4, 5], join: 'comma' };
+      ans2.parts = [String(a), String(b), String(s), String(b), String(a), String(s)];
       return P(html2, ans2, s + ' ÷ ' + a + ' = ' + b + ' → ' + a + ' × ' + b + ' = ' + s + ', ' + b + ' × ' + a + ' = ' + s);
     });
   };

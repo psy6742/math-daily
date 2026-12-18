@@ -1,4 +1,4 @@
-/* 일일 연산 챌린지 v3.4.1 — 1~6학년 교육과정 (잠수네 연산 캡처 구성 2026-12-17, v3.4 2026-12-18 보정)
+/* 일일 연산 챌린지 v3.5 — 1~6학년 교육과정 (잠수네 연산 캡처 구성 2026-12-17, v3.4·v3.5 2026-12-18 보정)
    각 유형: { no, title, ins(한 줄 지시문), gen(생성기), p(생성기 설정) }
    ※ 연산 단계의 가로셈·세로셈 순서: 1학년은 가로셈 먼저 → 세로셈, 2~6학년은 세로셈 먼저 → 가로셈. */
 const CURRICULUM = (function () {
@@ -113,10 +113,10 @@ const CURRICULUM = (function () {
       ]),
       C(3, '길이 재기', [
         S(1, '길이 단위 환산', 'cm를 m와 cm로, m와 cm를 cm로 바꾸어 쓰세요.', 'unitConv', { kind: 'mcmMix' }),
-        S(2, '길이의 합 (받아올림 없음) · 세로셈', '세로셈으로 계산하고 단위를 붙여 쓰세요.', 'unitsum', { kind: 'length', op: '+', form: 'v' }),
-        S(3, '길이의 합 (받아올림 없음) · 가로셈', '계산하고 단위를 붙여 쓰세요.', 'unitsum', { kind: 'length', op: '+', form: 'h' }),
-        S(4, '길이의 차 (받아내림 없음) · 세로셈', '세로셈으로 계산하고 단위를 붙여 쓰세요.', 'unitsum', { kind: 'length', op: '-', form: 'v' }),
-        S(5, '길이의 차 (받아내림 없음) · 가로셈', '계산하고 단위를 붙여 쓰세요.', 'unitsum', { kind: 'length', op: '-', form: 'h' })
+        S(2, '길이의 합 (받아올림 없음) · 세로셈', '세로셈으로 계산하세요.', 'unitsum', { kind: 'length', op: '+', form: 'v' }),
+        S(3, '길이의 합 (받아올림 없음) · 가로셈', '가로셈으로 계산하세요.', 'unitsum', { kind: 'length', op: '+', form: 'h' }),
+        S(4, '길이의 차 (받아내림 없음) · 세로셈', '세로셈으로 계산하세요.', 'unitsum', { kind: 'length', op: '-', form: 'v' }),
+        S(5, '길이의 차 (받아내림 없음) · 가로셈', '가로셈으로 계산하세요.', 'unitsum', { kind: 'length', op: '-', form: 'h' })
       ]),
       C(4, '시각과 시간', [
         S(1, '시계를 보고 □시 □분 쓰기', '시계가 가리키는 시각을 쓰세요.', 'clock', { mode: 'read', gran: '1' }),
@@ -172,19 +172,18 @@ const CURRICULUM = (function () {
         S(1, 'cm를 mm로, mm를 cm로 바꾸기', '단위를 바꾸어 쓰세요.', 'unitConv', { kind: 'cmmmix' }),
         S(2, 'm를 km로, km를 m로 바꾸기', '단위를 바꾸어 쓰세요.', 'unitConv', { kind: 'mkmmix' }),
         S(3, '분과 초의 관계', '단위를 바꾸어 쓰세요.', 'unitConv', { kind: 'timeMix' }),
-        S(4, '시간의 합 알아보기 · 세로셈', '세로셈으로 계산하고 단위를 붙여 쓰세요.', 'unitsum', { kind: 'time', op: '+', form: 'v' }),
-        S(5, '시간의 합 알아보기 · 가로셈', '계산하고 단위를 붙여 쓰세요.', 'unitsum', { kind: 'time', op: '+', form: 'h' }),
-        S(6, '시간의 차 알아보기 · 세로셈', '세로셈으로 계산하고 단위를 붙여 쓰세요.', 'unitsum', { kind: 'time', op: '-', form: 'v' }),
-        S(7, '시간의 차 알아보기 · 가로셈', '계산하고 단위를 붙여 쓰세요.', 'unitsum', { kind: 'time', op: '-', form: 'h' })
+        S(4, '시간의 합 알아보기 · 세로셈', '세로셈으로 계산하세요.', 'unitsum', { kind: 'time', op: '+', form: 'v' }),
+        S(5, '시간의 합 알아보기 · 가로셈', '가로셈으로 계산하세요.', 'unitsum', { kind: 'time', op: '+', form: 'h' }),
+        S(6, '시간의 차 알아보기 · 세로셈', '세로셈으로 계산하세요.', 'unitsum', { kind: 'time', op: '-', form: 'v' }),
+        S(7, '시간의 차 알아보기 · 가로셈', '가로셈으로 계산하세요.', 'unitsum', { kind: 'time', op: '-', form: 'h' })
       ]),
       C(6, '분수와 소수', [
         S(1, '단위분수의 개수 알아보기', '1/□이 몇 개인지 쓰세요.', 'unitfracCount'),
         S(2, '분수의 크기 비교 (분모가 같은 분수)', '□에 >, <, = 를 쓰세요.', 'fcompare', { sameDen: true }),
         S(3, '단위분수의 크기 비교', '□에 >, <, = 를 쓰세요.', 'fcompare', { unit: true }),
-        S(4, '소수↔분수 바꾸기', '분수를 소수로 나타내세요.', 'fractodec', { dir: 'toDec' }),
-        S(5, '소수 알아보기', '0.1이 몇 개인지 쓰세요.', 'decBasic', { mode: 'readCount' }),
-        S(6, '소수로 나타내기', '분수를 소수로 나타내세요.', 'fractodec', { dir: 'toDec' }),
-        S(7, '소수의 크기 비교', '□에 >, <, = 를 쓰세요.', 'decBasic', { mode: 'compare' })
+        S(4, '소수 알아보기', '알맞은 수를 쓰세요.', 'decBasic', { mode: 'readCount' }),
+        S(5, '소수↔분수 바꾸기', '분수를 소수로, 소수를 분수로 나타내세요.', 'fractodec', { dir: 'both' }),
+        S(6, '소수의 크기 비교', '□에 >, <, = 를 쓰세요.', 'decBasic', { mode: 'compare', places: 1 })
       ])
     ]},
     { grade: 3, sem: 2, chapters: [
