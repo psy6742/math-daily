@@ -136,11 +136,27 @@
     var t = $('#toast'); if (!t) return; t.textContent = msg; t.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1900);
   }
-  function closeModal() { $('#modalRoot').innerHTML = ''; }
+  var calModalOpen = false, recFromCal = false;
+  function closeModal() { $('#modalRoot').innerHTML = ''; calModalOpen = false; recFromCal = false; }
+  // v3.6.1: 모달 밖을 누르거나 돌아가기·닫기를 누를 때 — 달력 모달에서 연 날짜 기록이면 달력으로 되돌아간다
+  function requestModalClose() {
+    var root = $('#modalRoot');
+    if (!root || !root.firstChild) return;
+    if ($('#recSave', root)) {
+      recEdit = null;
+      if (recFromCal) { recFromCal = false; openCalendarModal(); } else closeModal();
+      return;
+    }
+    if ($('#pkClose', root)) {
+      if (pk && pk.onPick) { renderDateRecordModal(); } else closeModal();
+      return;
+    }
+    closeModal();
+  }
   function openModal(inner, centered) {
     $('#modalRoot').innerHTML = '<div class="modal-back"' + (centered ? ' style="align-items:center"' : '') + '><div class="modal' + (centered ? ' gate' : '') + '">' + inner + '</div></div>';
     var back = $('#modalRoot .modal-back');
-    back.addEventListener('mousedown', function (e) { if (e.target === back) closeModal(); });
+    back.addEventListener('mousedown', function (e) { if (e.target === back) requestModalClose(); });
   }
 
   // 보호자 모드 전환은 아이 모드의 '보호자' 버튼으로 바로 이동해요 (인증·PIN 없음)
@@ -151,7 +167,7 @@
   var ansErr = '';
   function parentHead() {
     return '<header class="ph-head"><div class="brand"><img class="logo" src="assets/icon-180.png" alt=""><div><strong>일일 연산 챌린지</strong><span>초등 1~6학년 · 10문제</span></div></div>' +
-      '<div class="head-right"><button class="modebtn" id="btnKidMode">🎒 아이 모드</button><button class="iconbtn" id="btnSettings" aria-label="설정">⚙️</button></div></header>';
+      '<div class="head-right"><button class="modebtn calbtn" id="btnCalendar">📅 달력</button><button class="modebtn" id="btnKidMode">🎒 아이 모드</button><button class="iconbtn" id="btnSettings" aria-label="설정">⚙️</button></div></header>';
   }
   function worksheetViewHTML(st, probs) {
     var sheet = buildSheetHTML(probs, st, S.code);
@@ -168,7 +184,8 @@
       '<div class="actions"><button class="btn-primary" id="btnPrint">🖨️ 문제지만 출력하기</button><button class="btn-secondary" id="btnAnswer">✅ 폰에서 정답 확인</button></div>' +
       '<div class="paper-shell"><div class="sheet preview-sheet ' + sizeClass(st) + (isGrid(st) ? ' gridsheet' : '') + (st.gen === 'divShare' ? ' longstep' : '') + '" id="sheetPreview">' + sheet + '</div></div>' +
       '<div class="printnote"><span>답 자리는 인쇄용으로 깨끗하게 비워 둬요 · 정답지·풀이는 인쇄되지 않아요</span><span>예전 문제지는 번호 <b>#' + S.code + '</b>로 찾을 수 있어요</span></div>' +
-      '</section>' + parentCalendarHTML() + '</div>';
+      '</section>' +
+      '</div>';
   }
 
   // ---------- 단계 선택 시트 ----------
@@ -304,13 +321,15 @@
     $$('[data-recent]').forEach(function (b) { b.addEventListener('click', function () { loadCode(b.getAttribute('data-recent')); }); });
     var bSet = $('#btnSettings'); if (bSet) bSet.addEventListener('click', openSettings);
     var bKid = $('#btnKidMode'); if (bKid) bKid.addEventListener('click', function () { enterKidMode(); });
-    bindParentCalendar();
+    var bCal = $('#btnCalendar'); if (bCal) bCal.addEventListener('click', openCalendarModal);
   }
 
   // ---------- 설정 ----------
   function openSettings() {
     openModal(
-      '<h3>보호자 설정 <button class="close" id="setClose">✕</button></h3>' +
+      '<div class="sm-grab"></div>' +
+      '<div class="sm-head"><h3>보호자 설정</h3><button type="button" class="sm-close" id="setClose" aria-label="닫기">✕</button></div>' +
+      '<div class="sm-body set-body" id="setBody">' +
       '<div class="set-block"><h4>💾 기록 백업 (내보내기 · 불러오기)</h4><p>연산 달력과 최고 기록이 들어 있어요. 이름·전화번호 같은 개인정보는 아무것도 저장하지 않아요.</p>' +
       '<div class="set-row"><button class="sbtn green" id="btnExport">⬇️ 내보내기</button><button class="sbtn" id="btnImport">⬆️ 불러오기</button><input type="file" id="importFile" accept=".json,application/json,text/plain" hidden></div></div>' +
       '<div class="set-block" id="syncBlock"><h4>☁️ 폰 · 아이패드 자동 동기화</h4>' +
@@ -325,9 +344,13 @@
       '</div>' +
       '<div class="set-block"><h4>🎒 오늘의 도전</h4><p>아이의 오늘 도전 기록(차수·결과)을 처음부터 다시 시작하게 해요. 단계별 최고 기록은 그대로 남아요.</p>' +
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px">일일 연산 챌린지 v3.6 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 백업으로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>'
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.6.1 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 백업으로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
+      '</div>'
     );
-    $('#setClose').addEventListener('click', closeModal);
+    var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
+    var back = $('#modalRoot .modal-back'); if (back) back.classList.add('sheetback');
+    if (window.innerWidth >= 900) { if (mEl) mEl.classList.add('center'); if (back) back.classList.add('center'); }
+    $('#setClose').addEventListener('click', requestModalClose);
     $('#btnExport').addEventListener('click', exportData);
     $('#btnImport').addEventListener('click', function () { $('#importFile').click(); });
     $('#importFile').addEventListener('change', function (e) { var f = e.target.files && e.target.files[0]; if (!f) return; var rd = new FileReader(); rd.onload = function () { importData(String(rd.result || '')); }; rd.readAsText(f); });
@@ -1605,16 +1628,28 @@
       calLegendHTML(c.counts) +
       '</div>';
   }
-  function parentCalendarHTML() {
+  // v3.6.1: 폰 보호자 모드 — 문제지 아래 달력을 없애고 상단 📅 달력 버튼으로 여는 모달로 이동
+  function pcalBodyHTML() {
     var c = calMonthParts();
-    return '<section class="card pcalcard" id="pCalWrap">' +
-      '<div class="cal-head"><h4><b>' + c.y + '년 ' + (c.mo + 1) + '월</b> 연산 달력</h4>' +
+    return '<div class="cal-head"><h4><b>' + c.y + '년 ' + (c.mo + 1) + '월</b> 연산 달력</h4>' +
       '<div class="cal-nav"><button type="button" class="calnav" data-calnav="prev" aria-label="이전 달" title="이전 달">‹</button><button type="button" class="calnav" data-calnav="next" aria-label="다음 달" title="다음 달">›</button></div></div>' +
       '<div class="cal-week">' + calWeekHTML() + '</div>' +
       '<div class="cal-grid">' + c.cells + '</div>' +
       calLegendHTML(c.counts) +
-      '<div class="pcal-note">날짜를 누르면 기록 확인 · 출력 완료 기록 추가·수정·삭제</div>' +
-      '</section>';
+      '<div class="pcal-note">날짜를 누르면 기록 확인 · 출력 완료 기록 추가·수정·삭제</div>';
+  }
+  function openCalendarModal() {
+    calModalOpen = true;
+    openModal(
+      '<div class="sm-grab"></div>' +
+      '<div class="sm-head"><h3>📅 연산 달력</h3><button type="button" class="sm-close" id="calClose" aria-label="닫기">✕</button></div>' +
+      '<div class="sm-body"><div class="card pcalcard pcalmodal" id="pCalWrap">' + pcalBodyHTML() + '</div></div>'
+    );
+    var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
+    var back = $('#modalRoot .modal-back'); if (back) back.classList.add('sheetback');
+    if (window.innerWidth >= 900) { if (mEl) mEl.classList.add('center'); if (back) back.classList.add('center'); }
+    $('#calClose').addEventListener('click', requestModalClose);
+    bindParentCalendar();
   }
   function bindCalendar(root, onChange) {
     root = root || document;
@@ -1640,7 +1675,7 @@
       return;
     }
     var wrap = $('#pCalWrap');
-    if (wrap) { wrap.outerHTML = parentCalendarHTML(); bindParentCalendar(); }
+    if (wrap) { wrap.innerHTML = pcalBodyHTML(); bindParentCalendar(); }
   }
 
   // ---------- 날짜별 기록 확인 · 출력 완료 기록 추가/수정/삭제 (폰·아이패드 공용) ----------
@@ -1663,6 +1698,7 @@
     var att = historyAttemptOf(rec);
     var ci = (att && rec && typeof rec.ci === 'number' && rec.ci >= 0 && rec.ci < FLAT.length) ? rec.ci : S.ci;
     recEdit = { date: dateStr, ci: ci, attempt: att || 1, has: !!att, rec: att ? rec : null };
+    recFromCal = calModalOpen; // 달력 모달에서 연 기록이면 저장·닫기 뒤 달력 모달로 돌아간다
     renderDateRecordModal();
   }
   function renderDateRecordModal() {
@@ -1690,7 +1726,7 @@
     var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
     var back = $('#modalRoot .modal-back'); if (back) back.classList.add('sheetback');
     if (window.innerWidth >= 900) { if (mEl) mEl.classList.add('center'); if (back) back.classList.add('center'); }
-    $('#recClose').addEventListener('click', function () { recEdit = null; closeModal(); });
+    $('#recClose').addEventListener('click', requestModalClose);
     $('#recPickStage').addEventListener('click', function () {
       openPickerSheet({ ci: recEdit.ci, onPick: function (ci) { recEdit.ci = ci; renderDateRecordModal(); } });
     });
@@ -1715,8 +1751,10 @@
     };
     save(); syncTouch();
     var msg = dateLabelKo(r.date) + ' ' + r.attempt + '차 완료로 기록했어요';
+    var fromCal = recFromCal;
     recEdit = null; closeModal(); showToast(msg);
     updateCalendarViews();
+    if (fromCal) openCalendarModal();
   }
   function deleteDateRecord() {
     if (!recEdit) return;
@@ -1725,8 +1763,10 @@
     if (!S.history || typeof S.history !== 'object') S.history = {};
     S.history[r.date] = { deleted: true, updatedAt: Date.now() };
     save(); syncTouch();
+    var fromCal = recFromCal;
     recEdit = null; closeModal(); showToast('기록을 삭제했어요');
     updateCalendarViews();
+    if (fromCal) openCalendarModal();
   }
 
 

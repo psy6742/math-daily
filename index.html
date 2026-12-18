@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="일일 연산">
 <meta name="theme-color" content="#2B4067">
-<title>일일 연산 챌린지 v3.6 — 초등 1~6학년 10문제</title>
+<title>일일 연산 챌린지 v3.6.1 — 초등 1~6학년 10문제</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -136,6 +136,7 @@ button,.chip,.strow,.sbtn,.modebtn,.iconbtn,.kbtn,.kparent,.startbtn,.pickbtn,.v
 .head-right{display:flex;align-items:center;gap:6px;flex:none}
 .iconbtn{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:17px;background:#fff;border:1px solid var(--line2)}
 .modebtn{font-size:11px;font-weight:700;padding:7px 9px;border-radius:999px;background:var(--navy);color:#fff;white-space:nowrap}
+.modebtn.calbtn{background:#fff;color:var(--navy);border:1px solid var(--line2)}
 .ph-body{padding:11px 12px 26px;display:flex;flex-direction:column;gap:10px}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
 .lbl{font-size:11px;font-weight:800;color:var(--ink2);letter-spacing:.04em;margin-bottom:5px}
@@ -158,16 +159,16 @@ button,.chip,.strow,.sbtn,.modebtn,.iconbtn,.kbtn,.kparent,.startbtn,.pickbtn,.v
 .selbar .st em{font-style:normal;color:var(--ink3);font-weight:800;margin-right:2px}
 .selbar .si{font-size:11.5px;color:var(--ink2);margin-top:4px;line-height:1.4;font-weight:600}
 .chgbtn{flex:none;height:32px;padding:0 10px;border-radius:10px;border:1px solid #CBD7EA;background:#EFF3FB;color:var(--navy);font-size:12px;font-weight:800;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
-.sheetback{align-items:flex-end;padding:14px 0 14px}
-.modal-back.sheetback.center{align-items:center;justify-content:center;padding:14px}
-.modal.sheet-modal{background:var(--cream);width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:8px 14px 12px;max-height:calc(100vh - 28px);display:flex;flex-direction:column;box-shadow:0 -12px 34px rgba(0,0,0,.22)}
+.sheetback{align-items:flex-end;padding:12px 0 12px}
+.modal-back.sheetback.center{align-items:center;justify-content:center;padding:12px}
+.modal.sheet-modal{background:var(--cream);width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:8px 14px 12px;max-height:calc(var(--app-h, 100dvh) - 24px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -12px 34px rgba(0,0,0,.22)}
 .modal.sheet-modal.center{max-width:560px;border-radius:22px;box-shadow:0 16px 44px rgba(30,24,14,.28)}
 .modal.sheet-modal.center .sm-grab{display:none}
 .sm-grab{width:42px;height:4px;border-radius:99px;background:#D9CFBC;margin:2px auto 6px;flex:none}
-.sm-head{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 8px;flex:none}
+.sm-head{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 8px;flex:none;position:relative;z-index:1;background:var(--cream)}
 .sm-head h3{font-size:16.5px}
-.sm-close{font-size:18px;padding:2px 6px;color:var(--ink2);border-radius:8px}
-.sm-body{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:9px;padding-bottom:4px}
+.sm-close{font-size:18px;padding:2px 6px;color:var(--ink2);border-radius:8px;flex:none}
+.sm-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;display:flex;flex-direction:column;gap:9px;padding-bottom:4px}
 .sm-sec{background:#fff;border:1px solid var(--line);border-radius:14px;padding:9px 10px 10px}
 .sm-sec .lbl{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px}
 .sm-sec .lbl em{font-style:normal;font-size:10.5px;font-weight:700;color:var(--ink3)}
@@ -317,11 +318,12 @@ button,.chip,.strow,.sbtn,.modebtn,.iconbtn,.kbtn,.kparent,.startbtn,.pickbtn,.v
 .ans .fr .fn{border-bottom-color:#E9893B}
 
 /* 설정 모달 */
-.modal-back{position:fixed;inset:0;background:rgba(20,28,44,.45);z-index:100;display:flex;align-items:flex-end;justify-content:center}
-.modal{background:var(--cream);width:100%;max-width:480px;border-radius:20px 20px 0 0;padding:16px 15px 22px;max-height:90vh;overflow:auto;box-shadow:0 -10px 30px rgba(0,0,0,.2)}
+.modal-back{position:fixed;left:0;right:0;top:0;height:var(--app-h, 100dvh);background:rgba(20,28,44,.45);z-index:100;display:flex;align-items:flex-end;justify-content:center}
+.modal{background:var(--cream);width:100%;max-width:480px;border-radius:20px 20px 0 0;padding:16px 15px 22px;max-height:calc(var(--app-h, 100dvh) - 24px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -10px 30px rgba(0,0,0,.2)}
 .modal h3{font-size:17px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
 .modal .close{font-size:20px;padding:2px 8px;color:var(--ink2)}
-.set-block{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.set-block{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;flex:none}
+.sm-body.set-body .set-block{margin-bottom:0}
 .set-block h4{font-size:13px;margin-bottom:7px}
 .set-block p{font-size:11.5px;color:var(--ink2);line-height:1.45;margin-bottom:7px}
 .set-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -690,7 +692,8 @@ button.calday:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
 .cal-legend .dot.a2{background:#D7B25D}
 .cal-legend .dot.a3{background:#C2765C}
 /* v3.6: 폰 보호자 화면 진행 달력 + 날짜 기록 모달 + 동기화 설정 */
-.pcalcard{padding:11px 12px 10px;display:flex;flex-direction:column}
+/* v3.6.1: 폰 보호자 달력은 상단 📅 달력 버튼으로 여는 모달로 이동 */
+.pcalcard{padding:11px 12px 10px;display:flex;flex-direction:column;flex:none}
 .pcalcard .cal-head{margin-bottom:7px}
 .pcalcard .cal-head h4{font-size:13px}
 .pcalcard .calnav{width:28px;height:28px;font-size:19px;border-radius:9px}
@@ -701,6 +704,22 @@ button.calday:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
 .pcalcard .cal-legend{margin-top:7px;font-size:11px;gap:6px}
 .pcalcard .cal-legend .dot{width:8px;height:8px}
 .pcal-note{font-size:10.5px;color:var(--ink3);font-weight:700;text-align:center;margin-top:6px;line-height:1.4}
+.pcalmodal{box-shadow:none}
+/* v3.6.1: 좁은 폰(360px 등)에서도 헤더 버튼이 한 줄에 들어가게 */
+@media (max-width:380px){
+  .ph-head{padding:8px 10px;gap:5px}
+  .brand{gap:6px}
+  .brand strong{font-size:14px}
+  .brand .logo{width:32px;height:32px;border-radius:10px}
+  .head-right{gap:4px}
+  .modebtn{padding:6px 7px;font-size:10px}
+  .iconbtn{width:31px;height:31px;font-size:15px}
+}
+/* v3.6.1: 폰(좁은 화면)에서는 아이 모드를 쓰지 않으므로 보호자 모드의 아이 모드 전환 버튼을 숨김 — iPad 가로(900px 이상)에서만 보인다 */
+@media (max-width:899px){
+  #btnKidMode{display:none !important}
+  #btnGoKid{display:none !important}
+}
 .rec-stage{display:flex;flex-direction:column;gap:2px;background:#FCFAF4;border:1px solid var(--line2);border-radius:11px;padding:8px 10px;margin-bottom:7px}
 .rec-stage b{font-size:12px;color:var(--navy)}
 .rec-stage span{font-size:13px;font-weight:800;color:var(--ink);line-height:1.3;word-break:keep-all}
