@@ -179,6 +179,20 @@
     }
     return true;
   }
+  // v3.7: 답이 자연수일 수도 분수·대분수일 수도 있는 분수 연산 단계 — 처음에는 네모 1칸(fracflex),
+  // 아이가 숫자판 위 '분수 / 대분수' 버튼으로 칸 형태를 직접 바꿔 입력한다 (힌트 방지).
+  var FLEX_GENS = { faddsame: 1, fmixed: 1, fmixedSimple: 1, faddunlike: 1, natdivfrac: 1, fdiv: 1 };
+  function applyAnsUI(key, pr, spec) {
+    if (!pr || !pr.ans) return;
+    var a = pr.ans;
+    if (a.ui) return;
+    if (a.k !== 'num') return;
+    if (FLEX_GENS[key]) { a.ui = { kind: 'fracflex' }; return; }
+    if (key === 'fmul') {
+      var pat = spec && spec.pat;
+      if (pat === 'nat' || pat === 'natfirst' || pat === 'mixednat' || pat === 'mixednatfirst' || pat === 'mixedmixed') a.ui = { kind: 'fracflex' };
+    }
+  }
   function genWorksheet(key, seedStr, spec) {
     var gen = global.GENS3[key];
     if (!gen) throw new Error('no generator ' + key);
@@ -191,6 +205,7 @@
       var pr;
       try { pr = gen(rng, p); } catch (e) { pr = null; }
       if (!validateProblem(pr, spec)) continue;
+      applyAnsUI(key, pr, spec);
       var k = pr.html + '||' + (pr.ans && pr.ans.html);
       if (out[k]) continue;
       out[k] = pr;

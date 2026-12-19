@@ -529,12 +529,37 @@
     if (p.form === 'v') prm.ans.ui = { kind: 'vdiv', rem: true };
     return prm;
   };
-  // 나눗셈의 검산
+  // 나눗셈의 검산 (v3.7): a ÷ b = □ ⋯ □ 와 함께 검산식 ( b × □ + □ = a ) 또는 ( □ × □ + □ = □ ) 를 함께 푼다
   G.divcheck = function (rng, p) {
-    var b = ri(rng, 3, 9), q = ri(rng, 3, 9), r = ri(rng, 1, b - 1), a = b * q + r;
-    var t = ri(rng, 1, 2);
-    if (t === 1) return intP(E(b + ' × ' + q + ' + □ = ' + a), r, b + ' × ' + q + ' + ' + r + ' = ' + a);
-    return intP(E('□ × ' + q + ' + ' + r + ' = ' + a), b, b + ' × ' + q + ' + ' + r + ' = ' + a);
+    var b = ri(rng, 3, 9), q = ri(rng, 2, 9), r = ri(rng, 1, b - 1), a = b * q + r;
+    var t = rng() < 0.5 ? 1 : 2;
+    var top = E(a + ' ÷ ' + b + ' = □ ⋯ □');
+    var B1 = '<span class="blank qblank"></span>';
+    var sol = a + ' ÷ ' + b + ' = ' + q + ' ⋯ ' + r + ' → 검산 ' + b + ' × ' + q + ' + ' + r + ' = ' + a;
+    if (t === 1) {
+      var h = '<span class="qline divcheck"><span class="qtext">' + top + '</span>' +
+        '<span class="qtext divchk">검산식 ( ' + b + ' × ' + B1 + ' + ' + B1 + ' = ' + a + ' )</span></span>';
+      var ans = M.A_custom(function (str) {
+        var ps = String(str).split(',').map(function (x) { x = x.trim(); return x === '' ? null : Number(x); });
+        if (ps.length !== 4 || ps.some(function (x) { return x === null || !isFinite(x); })) return false;
+        return ps[0] === q && ps[1] === r && ps[2] === q && ps[3] === r;
+      }, [q, r, q, r].join(', '), '');
+      ans.ui = { kind: 'boxes', n: 4, max: [2, 2, 2, 2], need: [0, 1, 2, 3], join: 'comma' };
+      ans.parts = [String(q), String(r), String(q), String(r)];
+      return P(h, ans, sol);
+    }
+    var h2 = '<span class="qline divcheck"><span class="qtext">' + top + '</span>' +
+      '<span class="qtext divchk">검산식 ( ' + B1 + ' × ' + B1 + ' + ' + B1 + ' = ' + B1 + ' )</span></span>';
+    var ans2 = M.A_custom(function (str) {
+      var ps = String(str).split(',').map(function (x) { x = x.trim(); return x === '' ? null : Number(x); });
+      if (ps.length !== 6 || ps.some(function (x) { return x === null || !isFinite(x); })) return false;
+      if (ps[0] !== q || ps[1] !== r) return false;
+      if (ps[4] !== r || ps[5] !== a) return false;
+      return (ps[2] === b && ps[3] === q) || (ps[2] === q && ps[3] === b);
+    }, [q, r, b, q, r, a].join(', '), '');
+    ans2.ui = { kind: 'boxes', n: 6, max: [2, 2, 2, 2, 2, 3], need: [0, 1, 2, 3, 4, 5], join: 'comma' };
+    ans2.parts = [String(q), String(r), String(b), String(q), String(r), String(a)];
+    return P(h2, ans2, sol);
   };
   // 곱셈과 나눗셈의 관계 — 위 카드(주어진 식) → ↓ → 두 줄 식(6칸) 채우기 (v3.5 화살표 2단 틀)
   G.muldivrel = function (rng, p) {

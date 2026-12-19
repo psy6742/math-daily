@@ -344,7 +344,7 @@
       '</div>' +
       '<div class="set-block"><h4>🎒 오늘의 도전</h4><p>아이의 오늘 도전 기록(차수·결과)을 처음부터 다시 시작하게 해요. 단계별 최고 기록은 그대로 남아요.</p>' +
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.6.1 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 백업으로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.7 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 백업으로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
       '</div>'
     );
     var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
@@ -538,7 +538,7 @@
 
   // ---------- 아이 모드 답 입력 UI (유형별) ----------
   function isLongDivP(p) { return /class="ldiv"/.test(String((p && p.html) || '')); }
-  function isVertArithP(p) { return /class="vert"/.test(String((p && p.html) || '')); }
+  function isVertArithP(p) { return /class="vert(?: |")/.test(String((p && p.html) || '')); }
   function countBlanks(html) { var m = String(html).match(/<span class="blank[^"]*"[^>]*><\/span>/g); return m ? m.length : 0; }
   function koEul(word) {
     var s = String(word == null ? '' : word); if (!s) return s;
@@ -551,17 +551,27 @@
     if (ans.ui && ans.ui.kind === 'boxes') return 'boxes';
     if (ans.ui && ans.ui.kind === 'fracs') return 'fracs';
     if (ans.ui && ans.ui.kind === 'vdiv') return 'vdiv';
+    if (ans.ui && ans.ui.kind === 'fracflex') return 'fracflex';
+    if (ans.ui && ans.ui.kind === 'frac') return 'frac';
+    if (ans.ui && ans.ui.kind === 'mixed') return 'mixed';
     if (ans.k === 'unit') return 'unit';
     if (ans.k === 'sym') return 'sym';
     if (isLongDivP(p)) return 'vdiv';
     if (ans.k === 'num') {
-      if (ans.f && ans.f.d > 1 && /class="(?:fr|mx)"/.test(String(ans.html || ''))) return (ans.f.n >= ans.f.d) ? 'mixed' : 'frac';
+      if (ans.f && ans.f.d > 1 && /class="(?:fr|mx)"/.test(String(ans.html || ''))) return /class="mx"/.test(String(ans.html || '')) ? 'mixed' : 'frac';
       if (isVertArithP(p)) return 'vgrid';
     }
     return 'text';
   }
+  function isMixedEntry(e) { return e.ui === 'mixed' || (e.ui === 'fracflex' && e.mode === 'mixed'); }
   // v3.6: 분수 입력 순서 — 대분수: 자연수 → 분모 → 분자 / 진분수·가분수: 분모 → 분자
-  function fracFieldOrder(e) { return e.ui === 'mixed' ? ['w', 'd', 'n'] : ['d', 'n']; }
+  function fracFieldOrder(e) { return isMixedEntry(e) ? ['w', 'd', 'n'] : ['d', 'n']; }
+  // v3.7: 나눗셈 세로셈 — 피제수 첫 숫자 위 칸에서 첫 커서(5칸 중 5-nV번째)
+  function vdivStartSel(p) {
+    var m = String((p && p.html) || '').match(/class="ldiv" data-nv="(\d+)"/);
+    var nv = m ? +m[1] : 1;
+    return Math.max(0, 5 - (nv || 1));
+  }
   function initEntry(p) {
     var kind = uiOf(p), ans = (p && p.ans) || {}, ui = ans.ui || {};
     if (kind === 'boxes') {
@@ -570,17 +580,18 @@
     }
     if (kind === 'frac') return { ui: 'frac', w: '', n: '', d: '', sel: 'd' };
     if (kind === 'mixed') return { ui: 'mixed', w: '', n: '', d: '', sel: 'w' };
+    if (kind === 'fracflex') return { ui: 'fracflex', mode: 'one', val: '', w: '', n: '', d: '', sel: 'd' };
     if (kind === 'fracs') {
       var cnt = (ui.n != null) ? ui.n : (ans.parts ? ans.parts.length : 2);
       var items = []; for (var i = 0; i < cnt; i++) items.push({ n: '', d: '' });
       return { ui: 'fracs', items: items, sel: 0, part: 'n' };
     }
     if (kind === 'vdiv') {
-      return { ui: 'vdiv', q: ['', '', '', '', ''], r: ['', '', '', '', ''], part: 'q', sel: 0, rem: !!(ui.rem != null ? ui.rem : (ans.k === 'rem')) };
+      return { ui: 'vdiv', q: ['', '', '', '', ''], r: ['', '', '', '', ''], part: 'q', sel: vdivStartSel(p), rem: !!(ui.rem != null ? ui.rem : (ans.k === 'rem')) };
     }
     if (kind === 'vgrid') {
-      var dec = String(ans.html || '').indexOf('.') >= 0;
-      return { ui: 'vgrid', cells: ['', '', '', '', ''], sel: dec ? 0 : 4, dir: dec ? 1 : -1 };
+      // v3.7: 소수 세로셈도 다른 세로 덧·뺄셈처럼 맨 뒤(오른쪽 끝) 칸에서 시작해 오른쪽→왼쪽으로
+      return { ui: 'vgrid', cells: ['', '', '', '', ''], sel: 4, dir: -1 };
     }
     if (kind === 'unit') return { ui: 'unit', val: '', units: ans.units || [] };
     if (kind === 'sym') return { ui: 'sym', val: '' };
@@ -595,8 +606,9 @@
     return String(html).replace(/<span class="blank[^"]*"[^>]*><\/span>/g, function (m) { return fn(i++, m); });
   }
   function fracWidgetHTML(e) {
-    var w = e.ui === 'mixed' ? '<button type="button" class="kfcell kfw' + (e.sel === 'w' ? ' sel' : '') + (e.w ? '' : ' empty') + '" data-fk="w">' + esc(e.w || '') + '</button>' : '';
-    return '<span class="kfracbox' + (e.ui === 'mixed' ? ' mixed' : '') + '" id="kFrac">' + w +
+    var mxd = isMixedEntry(e);
+    var w = mxd ? '<button type="button" class="kfcell kfw' + (e.sel === 'w' ? ' sel' : '') + (e.w ? '' : ' empty') + '" data-fk="w">' + esc(e.w || '') + '</button>' : '';
+    return '<span class="kfracbox' + (mxd ? ' mixed' : '') + '" id="kFrac">' + w +
       '<span class="kfracf">' +
       '<button type="button" class="kfcell' + (e.sel === 'n' ? ' sel' : '') + (e.n ? '' : ' empty') + '" data-fk="n">' + esc(e.n || '') + '</button>' +
       '<i class="kfbar"></i>' +
@@ -633,8 +645,9 @@
   }
   function vdivGridHTML(e, part) {
     var cells = part === 'q' ? e.q : e.r;
+    var lim = part === 'r' ? 3 : 5; // 몫은 5칸, 나머지는 3칸(예: 0.6, 12)
     var out = '<span class="vgrid vdivgrid ' + part + 'grid">';
-    for (var j = 0; j < 5; j++) out += '<button type="button" class="vcell' + (e.part === part && j === e.sel ? ' sel' : '') + (cells[j] ? ' filled' : '') + '" data-vp="' + part + '" data-vi="' + j + '">' + esc(cells[j] || '') + '</button>';
+    for (var j = 0; j < lim; j++) out += '<button type="button" class="vcell' + (e.part === part && j === e.sel ? ' sel' : '') + (cells[j] ? ' filled' : '') + '" data-vp="' + part + '" data-vi="' + j + '">' + esc(cells[j] || '') + '</button>';
     return out + '</span>';
   }
   function problemHTMLForEntry(p, e) {
@@ -646,14 +659,21 @@
       });
     }
     if (e.ui === 'frac' || e.ui === 'mixed') return replaceNthBlank(html, 0, fracWidgetHTML(e));
+    if (e.ui === 'fracflex') {
+      if (e.mode === 'frac' || e.mode === 'mixed') return replaceNthBlank(html, 0, fracWidgetHTML(e));
+      var fv = e.val || '';
+      return replaceNthBlank(html, 0, '<span class="blank kblank' + (fv ? '' : ' empty') + '" id="kBlank">' + esc(fv) + '</span>');
+    }
     if (e.ui === 'fracs') {
       var k = 0;
       return html.replace(/<span class="fracslot"><\/span>/g, function () { return fracsSlotHTML(e, k++); });
     }
     if (e.ui === 'vgrid') return replaceNthBlank(html, 0, vgridHTML(e));
     if (e.ui === 'vdiv') {
-      var out = html.replace('<span class="vdivslot"></span>', vdivGridHTML(e, 'q'));
-      if (e.rem) out += '<span class="vremwrap"><span class="vdots">⋯</span>' + vdivGridHTML(e, 'r') + '</span>';
+      // v3.7: 나머지(⋯)와 나머지 입력 칸을 몫 칸 줄(.lq) 오른쪽 옆에 나란히 둔다
+      var remHTML = e.rem ? '<span class="vremwrap"><span class="vdots">⋯</span>' + vdivGridHTML(e, 'r') + '</span>' : '';
+      var out = html.replace('<span class="vdivslot"></span>', vdivGridHTML(e, 'q') + remHTML);
+      if (e.rem) out = out.replace('<span class="ldiv"', '<span class="ldiv hasrem"');
       return out;
     }
     var val = e.val || '';
@@ -661,7 +681,13 @@
   }
   // ---------- 입력값 → 답 문자열 / 표시 / 채점 ----------
   function numDigitsMatch(str, target) {
-    if (!str || !/^[0-9]+$/.test(str) || !target) return false;
+    if (!str || !target) return false;
+    if (str.indexOf('.') >= 0) { // 소수점 버튼으로 직접 '.'을 넣은 경우
+      if ((str.match(/\./g) || []).length !== 1 || !/^[0-9.]+$/.test(str)) return false;
+      var fd = MD.parseNum(str);
+      return !!(fd && fd.n === target.n && fd.d === target.d);
+    }
+    if (!/^[0-9]+$/.test(str)) return false;
     for (var cut = 0; cut <= str.length; cut++) {
       var cand = cut === str.length ? str : (cut === 0 ? '0.' + str : str.slice(0, cut) + '.' + str.slice(cut));
       var f = MD.parseNum(cand);
@@ -671,6 +697,7 @@
   }
   function numDigitsFormat(str, target) {
     if (!str) return '';
+    if (str.indexOf('.') >= 0) { var fdp = MD.parseNum(str); if (fdp && target && fdp.n === target.n && fdp.d === target.d) return str; }
     for (var cut = 0; cut <= str.length; cut++) {
       var cand = cut === str.length ? str : (cut === 0 ? '0.' + str : str.slice(0, cut) + '.' + str.slice(cut));
       var f = MD.parseNum(cand);
@@ -692,6 +719,14 @@
     }
     if (e.ui === 'frac') return (e.n || '') + '/' + (e.d || '');
     if (e.ui === 'mixed') {
+      if (e.w && !e.n && !e.d) return e.w;
+      if (e.w) return e.w + ' ' + (e.n || '') + '/' + (e.d || '');
+      return (e.n || '') + '/' + (e.d || '');
+    }
+    if (e.ui === 'fracflex') {
+      if (e.mode === 'one') return e.val || '';
+      if (e.mode === 'frac') return (e.n || '') + '/' + (e.d || '');
+      if (e.w && !e.n && !e.d) return e.w;
       if (e.w) return e.w + ' ' + (e.n || '') + '/' + (e.d || '');
       return (e.n || '') + '/' + (e.d || '');
     }
@@ -717,6 +752,12 @@
     if (e.ui === 'frac') return (e.n || e.d) ? (e.n + '/' + e.d) : '';
     if (e.ui === 'mixed') {
       if (!e.w && !e.n && !e.d) return '';
+      if (e.w && !e.n && !e.d) return e.w;
+      return (e.w ? e.w + ' ' : '') + (e.n || '') + '/' + (e.d || '');
+    }
+    if (e.ui === 'fracflex') {
+      if (e.mode === 'one') return e.val || '';
+      if (!e.w && !e.n && !e.d) return '';
       return (e.w ? e.w + ' ' : '') + (e.n || '') + '/' + (e.d || '');
     }
     if (e.ui === 'fracs') return e.items.map(function (it) { return (it.n || '-') + '/' + (it.d || '-'); }).join(', ');
@@ -738,6 +779,12 @@
     }
     if (e.ui === 'frac') return [(e.n || e.d) ? ((e.n || '?') + '/' + (e.d || '?')) : '—'];
     if (e.ui === 'mixed') return [(!e.w && !e.n && !e.d) ? '—' : ((e.w ? e.w + ' ' : '') + (e.n || '?') + '/' + (e.d || '?'))];
+    if (e.ui === 'fracflex') {
+      if (e.mode === 'one') return [e.val || '—'];
+      if (e.mode === 'frac') return [(e.n || e.d) ? ((e.n || '?') + '/' + (e.d || '?')) : '—'];
+      if (e.mode === 'mixed' && e.w && !e.n && !e.d) return [e.w];
+      return [(!e.w && !e.n && !e.d) ? '—' : ((e.w ? e.w + ' ' : '') + (e.n || '?') + '/' + (e.d || '?'))];
+    }
     if (e.ui === 'fracs') return e.items.map(function (it) { return (it.n || it.d) ? ((it.n || '?') + '/' + (it.d || '?')) : '—'; });
     if (e.ui === 'vdiv') return [entryDisplay(p, e) || '—'];
     if (e.ui === 'vgrid') return [entryDisplay(p, e) || '—'];
@@ -749,7 +796,12 @@
       return e.vals.every(function (x) { return x !== ''; });
     }
     if (e.ui === 'frac') return e.n !== '' && e.d !== '';
-    if (e.ui === 'mixed') return e.n !== '' && e.d !== '';
+    if (e.ui === 'mixed') return (e.n !== '' && e.d !== '') || (e.w !== '' && e.n === '' && e.d === '');
+    if (e.ui === 'fracflex') {
+      if (e.mode === 'one') return (e.val || '').trim() !== '';
+      if (e.mode === 'frac') return e.n !== '' && e.d !== '';
+      return (e.n !== '' && e.d !== '') || (e.w !== '' && e.n === '' && e.d === ''); // 대분수: 자연수 자리는 비워도, 자연수만 써도 통과
+    }
     if (e.ui === 'fracs') return e.items.every(function (it) { return it.n !== '' && it.d !== ''; });
     if (e.ui === 'vdiv') return !!e.q.join('') && (!e.rem || !!e.r.join(''));
     if (e.ui === 'vgrid') return !!e.cells.join('');
@@ -773,6 +825,7 @@
   function clearEntry(e) {
     if (e.ui === 'boxes') { e.vals = e.vals.map(function () { return ''; }); e.sel = 0; }
     else if (e.ui === 'frac' || e.ui === 'mixed') { e.w = ''; e.n = ''; e.d = ''; e.sel = e.ui === 'mixed' ? 'w' : 'd'; }
+    else if (e.ui === 'fracflex') { e.val = ''; e.w = ''; e.n = ''; e.d = ''; if (e.mode === 'mixed') e.sel = 'w'; else e.sel = 'd'; }
     else if (e.ui === 'fracs') { e.items.forEach(function (it) { it.n = ''; it.d = ''; }); e.sel = 0; e.part = 'n'; }
     else if (e.ui === 'vgrid') { e.cells = ['', '', '', '', '']; e.sel = e.dir > 0 ? 0 : 4; }
     else if (e.ui === 'vdiv') { e.q = ['', '', '', '', '']; e.r = ['', '', '', '', '']; e.part = 'q'; e.sel = 0; }
@@ -785,7 +838,7 @@
       for (var j = e.sel - 1; j >= 0; j--) if (e.vals[j]) { e.vals[j] = e.vals[j].slice(0, -1); e.sel = j; return; }
       return;
     }
-    if (e.ui === 'frac' || e.ui === 'mixed') {
+    if (e.ui === 'frac' || e.ui === 'mixed' || (e.ui === 'fracflex' && e.mode !== 'one')) {
       var cur = e[e.sel] || '';
       if (cur) { e[e.sel] = cur.slice(0, -1); return; }
       var order = fracFieldOrder(e).slice().reverse();
@@ -824,11 +877,14 @@
         var i = +b.getAttribute('data-bi'); var v = e.vals[i] || '';
         b.textContent = v; b.classList.toggle('sel', i === e.sel); b.classList.toggle('empty', !v);
       });
-    } else if (e.ui === 'frac' || e.ui === 'mixed') {
+    } else if (e.ui === 'frac' || e.ui === 'mixed' || (e.ui === 'fracflex' && e.mode !== 'one')) {
       $$('#kFrac [data-fk]').forEach(function (b) {
         var k = b.getAttribute('data-fk'); var v = e[k] || '';
         b.textContent = v; b.classList.toggle('sel', k === e.sel); b.classList.toggle('empty', !v);
       });
+    } else if (e.ui === 'fracflex') {
+      var bf = document.getElementById('kBlank');
+      if (bf) { bf.textContent = e.val || ''; bf.classList.toggle('empty', !e.val); }
     } else if (e.ui === 'fracs') {
       $$('#kProb [data-fi][data-fp]').forEach(function (b) {
         var i = +b.getAttribute('data-fi'), fp = b.getAttribute('data-fp');
@@ -853,14 +909,17 @@
   function shakeEl(el) { if (!el) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
 
   // v3.6: 숫자판 정리 — 불필요한 '/' · 빈칸(␣) 기호 버튼을 없앴다.
-  // 소수점(.)은 소수 입력이 필요한 차시(유형)에서만 상단 '전체 지우기' 줄을 2분할해 한쪽에 둔다.
+  // v3.7: 소수점(.)은 소수 입력이 필요한 차시(유형) — 세로 소수셈(vgrid·vdiv)·소수 빈칸(boxes)에도 — 에서 상단 줄을 2분할해 둔다.
   function stepNeedsDot(st, p) {
     var probs = (kid.problems && kid.problems.length) ? kid.problems : (p ? [p] : []);
     for (var i = 0; i < probs.length; i++) {
       var pp = probs[i]; if (!pp) continue;
-      if (uiOf(pp) !== 'text') continue;
-      var ex = MD.extraKeys(pp.ans || {});
-      if (ex.indexOf('.') >= 0) return true;
+      var ans = pp.ans || {}, u = uiOf(pp);
+      if (u === 'text') { if (MD.extraKeys(ans).indexOf('.') >= 0) return true; }
+      else if (u === 'boxes' || u === 'vgrid' || u === 'vdiv') {
+        if (String(ans.html == null ? '' : ans.html).indexOf('.') >= 0) return true;
+        if (u !== 'boxes' && /class="vc dot"|<span class="vc">\.<\/span>/.test(String(pp.html || ''))) return true;
+      }
     }
     return false;
   }
@@ -879,13 +938,29 @@
         '<button type="button" class="ok symok" data-key="ok">확인 ↵</button></div>';
       return out;
     }
-    var dot = (e.ui === 'text') && stepNeedsDot(st, p);
+    var keysBase = function (withClear) {
+      var k = withClear ? '<button type="button" class="clearall" data-key="clear">전체 지우기</button>' : '';
+      [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) { k += '<button type="button" data-key="' + n + '">' + n + '</button>'; });
+      k += '<button type="button" data-key="0">0</button><button type="button" class="delkey" data-key="back">⌫ 하나 지우기</button><button type="button" class="ok" data-key="ok">확인 ↵</button>';
+      return k;
+    };
+    if (e.ui === 'fracflex') {
+      // v3.7: 분수 연산 — 처음엔 네모 1칸, 상단 '분수 / 대분수' 버튼으로 칸 형태를 아이가 직접 바꾼다
+      var fx = '<div class="kextra kfxtog" id="kFxTog">' +
+        '<button type="button" data-fx="frac"' + (e.mode === 'frac' ? ' class="on"' : '') + '>분수 <small>□/□</small></button>' +
+        '<button type="button" data-fx="mixed"' + (e.mode === 'mixed' ? ' class="on"' : '') + '>대분수 <small>□ □/□</small></button></div>';
+      return fx + '<div class="kkeys k5">' + keysBase(true) + '</div>';
+    }
+    var dot = (e.ui === 'text' || e.ui === 'boxes' || e.ui === 'vgrid' || e.ui === 'vdiv') && stepNeedsDot(st, p);
     var extraHTML = '';
     if (e.ui === 'unit') {
       extraHTML = e.units.map(function (u) { return '<button type="button" data-x="u:' + esc(u) + '">' + esc(u) + '</button>'; }).join('');
     } else if (e.ui === 'text') {
       var extra = extraKeysFor(p, st);
-      if (extra.length) extraHTML = extra.map(function (k) { return '<button type="button" data-x="' + esc(k) + '">' + esc(k) + '</button>'; }).join('');
+      if (extra.length) extraHTML = extra.map(function (k) {
+        if (k === '⋯') return '<button type="button" class="remkey" data-x="⋯">⋯ <small>(나머지)</small></button>';
+        return '<button type="button" data-x="' + esc(k) + '">' + esc(k) + '</button>';
+      }).join('');
     } else {
       var msgs = { boxes: '빈칸을 눌러 차례로 숫자를 쓰세요', frac: '분모·분자 칸에 숫자만', mixed: '자연수·분모·분자 칸에 숫자만', fracs: '각 분수의 위·아래 칸에 숫자만', vgrid: '칸을 눌러 자리를 고르고 숫자 입력', vdiv: '몫 칸(과 ⋯ 나머지 칸)에 숫자 입력' };
       extraHTML = '<span class="ph">' + (msgs[e.ui] || '') + '</span>';
@@ -898,8 +973,7 @@
     } else {
       keys += '<button type="button" class="clearall" data-key="clear">전체 지우기</button>';
     }
-    [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) { keys += '<button type="button" data-key="' + n + '">' + n + '</button>'; });
-    keys += '<button type="button" data-key="0">0</button><button type="button" class="delkey" data-key="back">⌫ 하나 지우기</button><button type="button" class="ok" data-key="ok">확인 ↵</button>';
+    keys += keysBase(false);
     return extraRow + dotRow + '<div class="kkeys ' + (dot ? 'k4' : 'k5') + '">' + keys + '</div>';
   }
 
@@ -1070,16 +1144,32 @@
     kid.clock = { ha: ((d.ha % 360) + 360) % 360, m: d.m, mode: 'hour' };
     kid.clockTouched = !!d.touched;
   }
+  function fxToggle(mode) {
+    var e = kid.entries[kid.cur]; if (!e || e.ui !== 'fracflex') return;
+    e.mode = (e.mode === mode) ? 'one' : mode;
+    if (e.mode === 'frac') { e.sel = !e.d ? 'd' : (!e.n ? 'n' : 'd'); }
+    else if (e.mode === 'mixed') {
+      if (!e.w) e.sel = 'w';
+      else if (!e.d) e.sel = 'd';
+      else if (!e.n) e.sel = 'n';
+      else e.sel = 'w';
+    }
+    renderKidSolve();
+  }
   function bindKidSolve() {
     bindKidHeader();
     $$('#screenKid .kkeys button, #screenKid .kclears button').forEach(function (b) { b.addEventListener('click', function () { kidPress(b.getAttribute('data-key')); }); });
+    $$('#kFxTog [data-fx]').forEach(function (b) { b.addEventListener('click', function () { fxToggle(b.getAttribute('data-fx')); }); });
     $$('#kExtra button').forEach(function (b) { b.addEventListener('click', function () { kidPress(b.getAttribute('data-x')); }); });
     $$('#screenKid .kli[data-go]').forEach(function (b) { b.addEventListener('click', function () { goProblem(+b.getAttribute('data-go')); }); });
     $$('#kProb [data-bi]').forEach(function (b) {
       b.addEventListener('click', function () { var e = kid.entries[kid.cur]; if (e && e.ui === 'boxes') { e.sel = +b.getAttribute('data-bi'); refreshBlank(); } });
     });
     $$('#kFrac [data-fk]').forEach(function (b) {
-      b.addEventListener('click', function () { var e = kid.entries[kid.cur]; if (e && (e.ui === 'frac' || e.ui === 'mixed')) { e.sel = b.getAttribute('data-fk'); refreshBlank(); } });
+      b.addEventListener('click', function () {
+        var e = kid.entries[kid.cur];
+        if (e && (e.ui === 'frac' || e.ui === 'mixed' || (e.ui === 'fracflex' && e.mode !== 'one'))) { e.sel = b.getAttribute('data-fk'); refreshBlank(); }
+      });
     });
     $$('#kProb [data-fi][data-fp]').forEach(function (b) {
       b.addEventListener('click', function () { var e = kid.entries[kid.cur]; if (e && e.ui === 'fracs') { e.sel = +b.getAttribute('data-fi'); e.part = b.getAttribute('data-fp'); refreshBlank(); } });
@@ -1136,13 +1226,47 @@
       if (key === '<' || key === '>' || key === '=') { e.val = key; refreshBlank(); }
       return;
     }
+    if (key === '.') { // v3.7: 소수점 버튼 — 소수 세로셈(vgrid·vdiv)·소수 빈칸(boxes)에도 직접 '.' 입력
+      if (e.ui === 'boxes') {
+        var bv = e.vals[e.sel] || '', mxb = (e.max && e.max[e.sel] != null) ? e.max[e.sel] : 3;
+        if (bv.indexOf('.') >= 0 || bv.length >= mxb) return;
+        e.vals[e.sel] = bv + '.'; refreshBlank(); return;
+      }
+      if (e.ui === 'vgrid') {
+        e.cells[e.sel] = '.';
+        if (e.dir > 0) { if (e.sel < 4) e.sel++; } else { if (e.sel > 0) e.sel--; }
+        refreshBlank(); return;
+      }
+      if (e.ui === 'vdiv') {
+        var arrD = e.part === 'q' ? e.q : e.r;
+        arrD[e.sel] = '.';
+        if (e.sel < (e.part === 'q' ? 4 : 2)) e.sel++;
+        refreshBlank(); return;
+      }
+      if (e.ui === 'text' && e.val.length < 40) { e.val = (e.val || '') + '.'; refreshBlank(); } // 두 빈칸 소수 답(4.4, 4.44)은 '.'이 두 번 필요
+      return;
+    }
     if (!/^[0-9]$/.test(key)) {
       if (e.ui === 'text' && key) {
         if (e.val.length >= 40) return;
-        if (key === '.' && (e.val || '').indexOf('.') >= 0) return;
         e.val = (e.val || '') + key; refreshBlank();
       }
       return;
+    }
+    if (e.ui === 'fracflex' && e.mode === 'one') {
+      if ((e.val || '').length >= 4) return;
+      e.val = (e.val || '') + key; refreshBlank(); return;
+    }
+    if (e.ui === 'fracflex') { // 분수/대분수 모드 — frac·mixed와 같은 칸 입력
+      if (e.sel === 'w' && e.mode !== 'mixed') return;
+      var fvx = e[e.sel] || '';
+      if (fvx.length >= 3) return;
+      e[e.sel] = fvx + key;
+      if (e[e.sel].length >= 3) {
+        var fordx = fracFieldOrder(e), fixx = fordx.indexOf(e.sel);
+        if (fixx >= 0 && fixx < fordx.length - 1) e.sel = fordx[fixx + 1];
+      }
+      refreshBlank(); return;
     }
     if (e.ui === 'boxes') {
       var v = e.vals[e.sel] || '';
@@ -1174,7 +1298,7 @@
     if (e.ui === 'vdiv') {
       var arr = e.part === 'q' ? e.q : e.r;
       arr[e.sel] = key;
-      if (e.sel < 4) e.sel++;
+      if (e.sel < (e.part === 'q' ? 4 : 2)) e.sel++;
       refreshBlank(); return;
     }
     if (e.ui === 'unit') {
@@ -1210,7 +1334,9 @@
           var req = e.need ? e.need.indexOf(i) >= 0 : true;
           if (req && !e.vals[i]) { target = $('#kProb [data-bi="' + i + '"]'); break; }
         }
-      } else if (e.ui === 'frac' || e.ui === 'mixed') {
+      } else if (e.ui === 'fracflex' && e.mode === 'one') {
+        target = document.getElementById('kBlank');
+      } else if (e.ui === 'frac' || e.ui === 'mixed' || e.ui === 'fracflex') {
         // 확인을 눌렀는데 비었으면 입력 순서(분모 → 분자)대로 첫 빈 칸으로 옮겨 준다 (자연수 칸은 비워도 돼요)
         var reqOrder = ['d', 'n'];
         for (var fo = 0; fo < reqOrder.length; fo++) {

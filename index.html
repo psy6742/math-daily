@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="일일 연산">
 <meta name="theme-color" content="#2B4067">
-<title>일일 연산 챌린지 v3.6.1 — 초등 1~6학년 10문제</title>
+<title>일일 연산 챌린지 v3.7 — 초등 1~6학년 10문제</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -866,6 +866,76 @@ button.calday:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
   #printSheet.gridsheet .g100 td{height:15mm}
   #printSheet.gridsheet .g100 th{font-size:11px}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+
+/* ================= v3.7 ================= */
+/* 세로셈 소수: 숫자와 소수점 사이 간격 축소 + 소수 세로셈은 세로 점선 제거 */
+.vert .vc.dot{width:.34em}
+.vert.decvert .vc,.vert.decvert .res .vc{border-left:0}
+/* 거꾸로 나눗셈 (최대공약수·최소공배수): ) 30  60 + 아래 가로선 + → □ */
+.backdiv{display:inline-flex;align-items:center;gap:.38em;vertical-align:middle;font-weight:700;line-height:1.1}
+.backdiv .bdwrap{display:inline-flex;flex-direction:column;align-items:stretch}
+.backdiv .bdrow{display:inline-flex;align-items:flex-end;justify-content:flex-start;gap:.5em;padding:0 .25em .04em .05em}
+.backdiv .bdsym{display:inline-block;font-size:1.36em;line-height:.72;font-weight:700;transform:translateY(.12em);margin-right:-.02em}
+.backdiv .bdn{display:inline-block;min-width:1.35em;text-align:center;font-size:1.14em}
+.backdiv .bdline{display:block;height:2px;background:currentColor;border-radius:2px}
+.backdiv .bdarrow{font-weight:800;color:var(--ink2)}
+.backdiv .blank.qblank{min-width:1.55em;height:1.28em}
+/* 분수 입력 1칸(처음) + 숫자판 상단 분수/대분수 전환 버튼 */
+.kextra.kfxtog{gap:8px}
+.kextra.kfxtog button{height:42px;font-size:14px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;gap:5px;background:#FCFAF4}
+.kextra.kfxtog button small{font-size:11px;font-weight:800;opacity:.7;letter-spacing:.02em}
+.kextra.kfxtog button.on{background:#EAF2FE;border-color:var(--navy);color:var(--navy);box-shadow:0 0 0 2px rgba(43,64,103,.14)}
+.kextra .remkey{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.kextra .remkey small{font-size:10.5px;font-weight:800;opacity:.78}
+/* 통분 문제: 3/5, 13/16 → □/□, □/□ */
+.lcmq{display:inline-flex;align-items:center;justify-content:center;gap:.35em;vertical-align:middle;line-height:1.2}
+.lcmq .lcmc{font-weight:800;font-size:1.05em}
+.lcmq .lcma{font-weight:800;color:var(--ink2);font-size:1.05em;margin:0 .05em}
+.sheet .lcmq{font-size:1.22em}
+.sheet .lcmq .fracslot{width:2.5em;height:2.6em}
+.kprob .lcmq{font-size:.88em}
+.kprob .lcmq .kfracslot .kfcell{font-size:1.06em;min-width:1.85em;height:1.16em}
+.kprob .lcmq .kfbar{min-width:2.5em}
+.kprob .fslots{gap:.45em}
+.kprob .fslots .kfracslot .kfcell{font-size:1.02em;min-width:1.8em;height:1.14em}
+.kprob .fslots .kfbar{min-width:2.5em}
+/* 구슬 묶어 분수로 */
+.beadtext{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.12em .25em;font-weight:700;line-height:1.5}
+.beadtext .btq{font-weight:700}
+.qfr{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1;margin:0 .1em}
+.qfr .qfbar{display:block;width:100%;min-width:1.5em;height:2px;background:currentColor;margin:.06em 0}
+.qfr .blank{margin:0}
+.sheet .qfr .blank.qblank{width:1.55em}
+.kprob .beadtext{font-size:.7em}
+.beadtext .bgrp{display:inline-flex;align-items:center;gap:.12em .22em;white-space:nowrap}
+.kprob .beadtext .kbox{font-size:1.05em;min-width:1.5em;height:1.2em;padding:0 .15em}
+.kprob .beadtext .qfr .kbox{min-width:1.5em;width:1.5em}
+/* 소수 사이의 관계 두 빈칸 문장 */
+.eq.relq{gap:.1em .35em}
+.relq .relcl{display:inline-flex;align-items:center;white-space:nowrap}
+.kprob .eq.relq{font-size:.88em}
+.kprob .eq.relq .eq{gap:.14em}
+/* 검산식 두 줄 */
+.qline.divcheck{justify-content:center;flex-direction:column;align-items:center;gap:.3em;font-size:.8em}
+.qline.divcheck .qtext{font-weight:700}
+.divchk{white-space:nowrap}
+.kprob .qline.multi{align-items:center}
+/* 나머지 입력 칸: 첫 칸은 빈 칸으로 보이게(선택하면 주황) */
+.kprob .vdivgrid.rgrid .vcell:first-child:not(.filled){border:2.5px dashed #A8BCD8;background:#EAF2FE;border-radius:7px}
+.kprob .vdivgrid.rgrid .vcell.sel{border-style:solid;border-color:var(--orange);background:#FFF3E2;box-shadow:0 0 0 3px rgba(233,137,59,.22)}
+/* 분수와 소수 크기 비교 */
+.eq.fdcmp{gap:.18em}
+/* 아이 모드 거꾸로 나눗셈 · 나눗셈 나머지 줄 정렬 */
+.kprob .backdiv{font-size:1.15em}
+.kprob .ldiv.hasrem{font-size:1.18em}
+.ldiv.hasrem .lq{justify-content:flex-start}
+.ldiv.hasrem .lbot{width:5.46em;flex:none}
+.ldiv.hasrem .lq .vremwrap{position:static;margin-left:.22em;gap:.2em}
+.vremwrap .vdots{font-weight:800}
+.sheet .backdiv .blank.qblank{width:1.55em;height:1.28em}
+@media (max-width:1100px){
+  .kprob .ldiv.hasrem{font-size:1.12em}
 }
 </style>
 <style id="printPageStyle"></style>

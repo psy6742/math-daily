@@ -152,7 +152,7 @@
     var brow = '<div class="vr"><span class="vc op">' + op + '</span>' + vChars(padLeft(b, w - 1)) + '</div>';
     var rl = resultLen || w;
     var res = '<div class="vr res"><span class="vc op"></span><span class="blank ansblank vblank" style="min-width:calc(' + rl + ' * 1.28em)"></span></div>';
-    return '<span class="vert">' + arow + brow + '<div class="vline"></div>' + res + '</span>';
+    return '<span class="vert' + (d > 0 ? ' decvert' : '') + '">' + arow + brow + '<div class="vline"></div>' + res + '</span>';
   }
   /* 1학년 세로셈: 점선 격자 칸 (연산칸 | 십의 자리 | 일의 자리) + 받아쓸 답 칸 2개 */
   function vArithG1(a, b, op) {
@@ -191,7 +191,7 @@
     for (var i = 0; i < nD; i++) dds += '<span class="vc">' + ds[i] + '</span>';
     for (var j = 0; j < nV; j++) cells += '<span class="vc">' + dv[j] + '</span>';
     // 몫 자릿수 힌트를 없애기 위해 자리 폭을 몫 길이로 정하지 않고 고정 슬롯을 둔다 (아이 모드에서 5칸 격자로 바뀜)
-    return '<span class="ldiv"><span class="lq"><span class="vdivslot"></span></span>' +
+    return '<span class="ldiv" data-nv="' + nV + '"><span class="lq"><span class="vdivslot"></span></span>' +
       '<span class="lbot"><span class="ld">' + dds + '</span>' +
       '<span class="lbrk">' +
       '<svg class="lbrsvg" style="width:' + W.toFixed(3) + 'em;height:' + LD_H.toFixed(2) + 'em" viewBox="0 0 ' + W.toFixed(3) + ' ' + LD_H.toFixed(2) + '" aria-hidden="true">' +
@@ -268,10 +268,15 @@
     }).join('') + '</tbody></table>';
     return s;
   }
-  // 사다리 (최대공약수·최소공배수)
+  // 사다리 (최대공약수·최소공배수) — v3.7부터는 거꾸로 나눗셈(backdivHTML)으로 표시, 호환용으로 남김
   function ladderHTML(a, b, op) {
     return '<span class="ladder"><span class="ldrow"><span class="ldc op">' + op + '</span><span class="ldc">' + a + '</span><span class="ldc">' + b + '</span></span>' +
       '<span class="ldrow"><span class="ldc op"></span><span class="ldc">' + BL + '</span><span class="ldc">' + BL + '</span></span></span>';
+  }
+  // 거꾸로 나눗셈 (v3.7): ) 30  60 + 아래 가로선 + → [ ] — 최대공약수·최소공배수 구하기
+  function backdivHTML(a, b) {
+    return '<span class="backdiv"><span class="bdwrap"><span class="bdrow"><span class="bdsym">)</span><span class="bdn">' + a + '</span><span class="bdn">' + b + '</span></span><span class="bdline"></span></span>' +
+      '<span class="bdarrow">→</span><span class="blank qblank"></span></span>';
   }
 
   // ================= 답 객체 =================
@@ -336,7 +341,7 @@
   global.MD3 = {
     makeRng: makeRng, hashStr: hashStr, F: F, frac: frac, fToDec: fToDec, parseNum: parseNum, gcd: gcd, lcm: lcm,
     divisors: divisors, esc: esc, E: E, arrowFig: arrowFig, clockSvg: clockSvg, clockEmpty: clockEmpty, diagSplit: diagSplit, diagCombine: diagCombine,
-    longDiv: longDiv, vArith: vArith, vArithG1: vArithG1, fracSlot: fracSlot, tableHTML: tableHTML, ladderHTML: ladderHTML, BL: BL, A_num: A_num, A_series: A_series,
+    longDiv: longDiv, vArith: vArith, vArithG1: vArithG1, fracSlot: fracSlot, tableHTML: tableHTML, ladderHTML: ladderHTML, backdivHTML: backdivHTML, BL: BL, A_num: A_num, A_series: A_series,
     A_sym: A_sym, A_time: A_time, A_clock: A_clock, A_rem: A_rem, A_grid: A_grid, A_custom: A_custom, A_unit: A_unit, P: P, numP: numP, intP: intP,
     withAnswer: withAnswer, ri: ri, pick: pick, shuffle: shuffle, between: between, parseSpec: parseSpec, workLines: workLines
   };

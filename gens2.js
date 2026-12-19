@@ -44,10 +44,26 @@
     var diff = fSub(F(n3, d), F(n4, d));
     return P(E(n3 + '/' + d + ' − ' + n4 + '/' + d + ' = □'), A_num(diff, frac(diff)), n3 + '/' + d + ' − ' + n4 + '/' + d + ' = ' + fMix(diff));
   };
-  // 대분수 덧셈·뺄셈 (받아올림/받아내림 여부)
+  // 대분수 덧셈·뺄셈 (받아올림/받아내림 여부) — v3.7: unlike면 분모가 서로 다른 대분수
   G.fmixed = function (rng, p) {
     var d = randDen(rng, p.maxDen || 12);
     var op = p.op || '+';
+    if (p.unlike) {
+      var dA = ri(rng, 2, p.maxDen || 9), dB = ri(rng, 2, p.maxDen || 9);
+      if (dA === dB) return null;
+      if (op === '+') {
+        var u1 = ri(rng, 1, 4), x1 = ri(rng, 1, dA - 1), u2 = ri(rng, 1, 3), x2 = ri(rng, 1, dB - 1);
+        var carryU = (x1 * dB + x2 * dA) >= dA * dB;
+        if (p.carry !== undefined && carryU !== !!p.carry) return null;
+        var A1 = F(u1 * dA + x1, dA), B1 = F(u2 * dB + x2, dB), S1 = fAdd(A1, B1);
+        return P(E(u1 + '_' + x1 + '/' + dA + ' + ' + u2 + '_' + x2 + '/' + dB + ' = □'), A_num(S1, frac(S1)), fMix(A1) + ' + ' + fMix(B1) + ' = ' + fMix(S1));
+      }
+      var U1 = ri(rng, 2, 7), Y1 = ri(rng, 1, dA - 1), U2 = ri(rng, 1, U1 - 1), Y2 = ri(rng, 1, dB - 1);
+      var borrowU = (Y1 * dB) < (Y2 * dA);
+      if (p.borrow !== undefined && borrowU !== !!p.borrow) return null;
+      var A2 = F(U1 * dA + Y1, dA), B2 = F(U2 * dB + Y2, dB), S2 = fSub(A2, B2);
+      return P(E(U1 + '_' + Y1 + '/' + dA + ' − ' + U2 + '_' + Y2 + '/' + dB + ' = □'), A_num(S2, frac(S2)), fMix(A2) + ' − ' + fMix(B2) + ' = ' + fMix(S2));
+    }
     if (op === '+') {
       var w1 = ri(rng, 1, 4), n1 = ri(rng, 1, d - 1), w2 = ri(rng, 1, 3), n2 = ri(rng, 1, d - 1);
       var carry = (n1 + n2) >= d;
@@ -90,16 +106,20 @@
     if (res.n <= 0) return null;
     return P(E(n1 + '/' + d1 + ' ' + (p.op === '−' ? '−' : '+') + ' ' + n2 + '/' + d2 + ' = □'), A_num(res, frac(res)), n1 + '/' + d1 + (p.op === '−' ? ' − ' : ' + ') + n2 + '/' + d2 + ' = ' + fMix(res));
   };
-  // 가분수 ↔ 대분수
+  // 가분수 ↔ 대분수 (v3.7: toImproper는 가분수 모양 n/d 그대로 답 칸에 보여 준다)
   G.improper = function (rng, p) {
     var d = ri(rng, 2, 9), w = ri(rng, 1, 5), n = ri(rng, 1, d - 1);
+    if (gcd(n, d) !== 1) return null; // 문제의 분수를 약분 없이 그대로 보여 주기 위해
     if (p.mode === 'toMixed') {
       var imp = F(w * d + n, d);
-      return P(E((w * d + n) + '/' + d + ' = □'), A_num(imp, frac(imp)), (w * d + n) + '/' + d + ' = ' + w + '과 ' + n + '/' + d + ' = ' + w + ' ' + n + '/' + d);
+      var mHtml = frac(imp);
+      return P(E((w * d + n) + '/' + d + ' = □'), A_num(imp, mHtml), (w * d + n) + '/' + d + ' = ' + w + ' ' + n + '/' + d);
     }
     if (p.mode === 'toImproper') {
-      var imp2 = F(w * d + n, d);
-      return P(E(w + '_' + n + '/' + d + ' = □'), A_num(imp2, frac(imp2)), w + ' ' + n + '/' + d + ' = ' + (w * d + n) + '/' + d);
+      var N = w * d + n;
+      var imp2 = F(N, d);
+      var frHtml = '<span class="fr"><span class="fn">' + N + '</span><span class="fd">' + d + '</span></span>';
+      return P(E(w + '_' + n + '/' + d + ' = □'), A_num(imp2, frHtml), w + ' ' + n + '/' + d + ' = ' + N + '/' + d);
     }
     return null;
   };
@@ -133,7 +153,8 @@
     var wantA = n1 * (L / d1), wantB = n2 * (L / d2);
     var slot = M.fracSlot();
     function rawFr(nn, dd) { return '<span class="fr"><span class="fn">' + nn + '</span><span class="fd">' + dd + '</span></span>'; }
-    var html = '<span class="qline tth"><span class="eq">' + rawFr(n1, d1) + ' = ' + slot + ' ,&nbsp; ' + rawFr(n2, d2) + ' = ' + slot + '</span></span>';
+    // v3.7: 3/5, 13/16 → □/□, □/□ 디자인 (폰·인쇄·아이 모드 공통)
+    var html = '<span class="lcmq"><span class="lcmf">' + rawFr(n1, d1) + '</span><span class="lcmc">,</span><span class="lcmf">' + rawFr(n2, d2) + '</span><span class="lcma">→</span>' + slot + '<span class="lcmc">,</span>' + slot + '</span>';
     var checkL = function (str) {
       var ps = String(str).split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x.length; });
       if (ps.length !== 2) return false;
@@ -159,7 +180,15 @@
       return P(E('1/' + d1 + ' □ 1/' + d2), A_sym(s), '1/' + d1 + ' ' + s + ' 1/' + d2);
     }
     if (p.sameDen) {
-      var d = ri(rng, 3, 12), a = ri(rng, 1, d - 1), b = ri(rng, 1, d - 1);
+      var d = ri(rng, 3, 12);
+      if (p.mixed && rng() < 0.5) { // v3.7: 대분수끼리의 크기 비교를 섞는다
+        var mw1 = ri(rng, 1, 9), mn1 = ri(rng, 1, d - 1), mw2 = ri(rng, 1, 9), mn2 = ri(rng, 1, d - 1);
+        var mv1 = mw1 * d + mn1, mv2 = mw2 * d + mn2;
+        if (mv1 === mv2) return null;
+        var ms = mv1 > mv2 ? '>' : '<';
+        return P(E(mw1 + '_' + mn1 + '/' + d + ' □ ' + mw2 + '_' + mn2 + '/' + d), A_sym(ms), mw1 + ' ' + mn1 + '/' + d + ' ' + ms + ' ' + mw2 + ' ' + mn2 + '/' + d);
+      }
+      var a = ri(rng, 1, d - 1), b = ri(rng, 1, d - 1);
       if (a === b) return null;
       return P(E(a + '/' + d + ' □ ' + b + '/' + d), A_sym(a > b ? '>' : '<'), a + '/' + d + ' ' + (a > b ? '>' : '<') + ' ' + b + '/' + d);
     }
@@ -192,19 +221,29 @@
     var frHtml = '<span class="fr"><span class="fn">' + n + '</span><span class="fd">10</span></span>';
     return P(E('0.' + n + ' = □'), A_num(f, frHtml), '0.' + n + ' = ' + n + '/10');
   };
-  // 분수의 곱셈
+  // 분수의 곱셈 (v3.7: 자연수 두 자리·약분되는 세 자리 수까지, 유형 제목 순서 엄수, 세 분수의 곱셈은 대분수 섞음)
+  function fracNatFactor(rng, d) { // 자연수 배수: 가끔 한 자리, 주로 두 자리, 약분되는 세 자리 수 포함
+    var t = rng();
+    if (d && t < 0.28) {
+      var m = ri(rng, Math.ceil(101 / d), Math.floor(999 / d));
+      if (m * d >= 100) return d * m;
+    }
+    if (t < 0.82) return ri(rng, 11, 99);
+    return ri(rng, 2, 9);
+  }
   G.fmul = function (rng, p) {
     var t = p.pat;
-    if (t === 'nat') { // 진분수 × 자연수
-      var d = ri(rng, 2, 9), n = ri(rng, 1, d - 1), k = ri(rng, 2, 6);
+    if (t === 'nat' || t === 'natfirst') { // 진분수 × 자연수 / 자연수 × 진분수 (순서 고정)
+      var d = ri(rng, 2, 12), n = ri(rng, 1, d - 1), k = fracNatFactor(rng, d);
       var r = fMul(F(n, d), F(k));
-      if (rng() < 0.5) return P(E(n + '/' + d + ' × ' + k + ' = □'), A_num(r, frac(r)), n + '/' + d + ' × ' + k + ' = ' + fMix(r));
-      return P(E(k + ' × ' + n + '/' + d + ' = □'), A_num(r, frac(r)), k + ' × ' + n + '/' + d + ' = ' + fMix(r));
+      var expr = t === 'nat' ? (n + '/' + d + ' × ' + k) : (k + ' × ' + n + '/' + d);
+      return P(E(expr + ' = □'), A_num(r, frac(r)), expr + ' = ' + fMix(r));
     }
-    if (t === 'mixednat') {
-      var d2 = ri(rng, 2, 9), w = ri(rng, 1, 3), n2 = ri(rng, 1, d2 - 1), k2 = ri(rng, 2, 5);
+    if (t === 'mixednat' || t === 'mixednatfirst') { // 대분수 × 자연수 / 자연수 × 대분수 (순서 고정)
+      var d2 = ri(rng, 2, 9), w = ri(rng, 1, 3), n2 = ri(rng, 1, d2 - 1), k2 = fracNatFactor(rng, d2);
       var a = F(w * d2 + n2, d2), r2 = fMul(a, F(k2));
-      return P(E(w + '_' + n2 + '/' + d2 + ' × ' + k2 + ' = □'), A_num(r2, frac(r2)), fMix(a) + ' × ' + k2 + ' = ' + fMix(r2));
+      var expr2 = t === 'mixednat' ? (w + '_' + n2 + '/' + d2 + ' × ' + k2) : (k2 + ' × ' + w + '_' + n2 + '/' + d2);
+      return P(E(expr2 + ' = □'), A_num(r2, frac(r2)), fMix(a) + ' × ' + k2 + ' = ' + fMix(r2));
     }
     if (t === 'unit') {
       var dd1 = ri(rng, 2, 9), dd2 = ri(rng, 2, 9); if (dd1 === dd2) return null;
@@ -222,10 +261,23 @@
       var r5 = fMul(A, B);
       return P(E(fMix(A) + ' × ' + fMix(B) + ' = □'), A_num(r5, frac(r5)), fMix(A) + ' × ' + fMix(B) + ' = ' + fMix(r5));
     }
-    // 세 분수의 곱셈
-    var d3 = ri(rng, 2, 6), n3 = ri(rng, 1, d3 - 1), d4 = ri(rng, 2, 6), n4 = ri(rng, 1, d4 - 1), d5 = ri(rng, 2, 6), n5 = ri(rng, 1, d5 - 1);
-    var r6 = fMul(fMul(F(n3, d3), F(n4, d4)), F(n5, d5));
-    return P(E(n3 + '/' + d3 + ' × ' + n4 + '/' + d4 + ' × ' + n5 + '/' + d5 + ' = □'), A_num(r6, frac(r6)), '세 분수 곱 = ' + frac(r6));
+    // 세 분수의 곱셈 (v3.7): 진분수 + 간간이 대분수, 답은 항상 대분수 칸(자연수 칸은 비워도 통과)
+    function factorTok(mustProper) {
+      var isMixed = !mustProper && rng() < 0.24;
+      if (isMixed) {
+        var fd = ri(rng, 2, 9), fw = ri(rng, 1, 3), fn = ri(rng, 1, fd - 1);
+        return { tok: fw + '_' + fn + '/' + fd, f: F(fw * fd + fn, fd) };
+      }
+      var pd = ri(rng, 2, 9), pn = ri(rng, 1, pd - 1);
+      return { tok: pn + '/' + pd, f: F(pn, pd) };
+    }
+    // 세 문제 중 하나는 무조건 진분수만, 나머지는 대분수가 섞일 수 있게 해 10문제 안에 대분수가 골고루 섞이도록 한다
+    var forceProper = rng() < 0.35;
+    var f1 = factorTok(forceProper), f2 = factorTok(forceProper), f3 = factorTok(forceProper);
+    var r6 = fMul(fMul(f1.f, f2.f), f3.f);
+    var ans6 = A_num(r6, frac(r6));
+    ans6.ui = { kind: 'mixed' }; // 답 자리는 힌트 없이 항상 대분수 칸(□ □/□)
+    return P(E(f1.tok + ' × ' + f2.tok + ' × ' + f3.tok + ' = □'), ans6, f1.tok + ' × ' + f2.tok + ' × ' + f3.tok + ' = ' + fMix(r6));
   };
   // 분수의 나눗셈
   G.fdiv = function (rng, p) {
@@ -316,38 +368,58 @@
     if (Math.abs(x - y) < 1e-9) return null;
     return P(E(decStr(x, pl2) + ' □ ' + decStr(y, pl2)), A_sym(x > y ? '>' : '<'), decStr(x, pl2) + ' ' + (x > y ? '>' : '<') + ' ' + decStr(y, pl2));
   };
-  // 소수의 곱셈
+  // 소수의 곱셈 (v3.7: 소수 두 자리 수·두~세 자리 자연수 포함, 소수 자리에 정수가 나오지 않도록 보장)
+  function decRandNat(rng) { // 자연수: 한 자리·두 자리·세 자리 골고루 (두 자리 중심)
+    var t = rng();
+    if (t < 0.42) return ri(rng, 2, 9);
+    if (t < 0.85) return ri(rng, 11, 99);
+    return ri(rng, 101, 999);
+  }
+  function decRandStr(rng, ge1) { // 소수 문자열(소수부는 0이 아님) — 1~2자리
+    var pl = rng() < 0.58 ? 1 : 2;
+    var frac;
+    if (pl === 1) frac = String(ri(rng, 1, 9));
+    else frac = String(ri(rng, 0, 9)) + String(ri(rng, 1, 9)); // 01~99, 끝자리 0 금지
+    var ip = ge1 ? String(ri(rng, 1, 9)) : '0';
+    return ip + '.' + frac;
+  }
+  function decNum(s) { return M.parseNum(s); }
   G.decmul = function (rng, p) {
     var t = p.pat;
-    var a, b, op = '×';
-    if (t === 'lt1nat') { a = ri(rng, 11, 99) / 100; b = ri(rng, 2, 9); }
-    else if (t === 'ge1nat') { a = ri(rng, 11, 99) / 10; b = ri(rng, 2, 9); }
-    else if (t === 'natlt1') { a = ri(rng, 2, 9); b = ri(rng, 11, 99) / 100; }
-    else if (t === 'natge1') { a = ri(rng, 2, 9); b = ri(rng, 11, 99) / 10; }
-    else if (t === 'lt1lt1') { a = ri(rng, 11, 99) / 100; b = ri(rng, 11, 99) / 100; }
-    else if (t === 'ge1ge1') { a = ri(rng, 11, 99) / 10; b = ri(rng, 11, 99) / 10; }
-    else { a = ri(rng, 101, 999) / 100; b = ri(rng, 2, 9); }
-    var pa = decPlace(String(a)), pb = decPlace(String(b));
-    var r = Number((a * b).toFixed(pa + pb));
-    var rStr = r.toFixed(pa + pb).replace(/0+$/, '').replace(/\.$/, '');
+    var a, b; // 문자열로 생성해 소수점 이하 자리를 보존
+    if (t === 'lt1nat') { a = decRandStr(rng, false); b = String(decRandNat(rng)); }
+    else if (t === 'ge1nat') { a = decRandStr(rng, true); b = String(decRandNat(rng)); }
+    else if (t === 'natlt1') { a = String(decRandNat(rng)); b = decRandStr(rng, false); }
+    else if (t === 'natge1') { a = String(decRandNat(rng)); b = decRandStr(rng, true); }
+    else if (t === 'lt1lt1') { a = decRandStr(rng, false); b = decRandStr(rng, false); }
+    else if (t === 'ge1ge1') { a = decRandStr(rng, true); b = decRandStr(rng, true); }
+    else { a = decRandStr(rng, true); b = String(ri(rng, 2, 9)); }
+    var pa = decPlace(a), pb = decPlace(b);
+    var prod = Number(a) * Number(b);
+    var rStr = prod.toFixed(pa + pb);
+    if (rStr.indexOf('.') >= 0) rStr = rStr.replace(/0+$/, '').replace(/\.$/, '');
+    if (!/\d/.test(rStr)) return null;
+    if (p.form === 'v' && rStr.replace('.', '').length > 5) return null; // 세로셈 5칸에 들어가는 답만
     if (p.form === 'v') {
-      return P(vMulD(decStr(a, pa), String(b), rStr.length, 1), A_num(M.parseNum(rStr), rStr), decStr(a, pa) + ' × ' + b + ' = ' + rStr);
+      return P(vMulD(a, b, rStr.length, 1), A_num(M.parseNum(rStr), rStr), a + ' × ' + b + ' = ' + rStr);
     }
-    return P(E(decStr(a, pa) + ' × ' + String(b) + ' = □'), A_num(M.parseNum(rStr), rStr), decStr(a, pa) + ' × ' + b + ' = ' + rStr);
+    return P(E(a + ' × ' + b + ' = □'), A_num(M.parseNum(rStr), rStr), a + ' × ' + b + ' = ' + rStr);
   };
   function vMulD(a, b, resLen, lines) {
     var w = Math.max(a.length, b.length) + 1;
+    var isDec = String(a).indexOf('.') >= 0 || String(b).indexOf('.') >= 0;
     function vc(s) { var o = ''; for (var i = 0; i < s.length; i++) o += s[i] === ' ' ? '<span class="vc"></span>' : (s[i] === '.' ? '<span class="vc dot">.</span>' : '<span class="vc">' + s[i] + '</span>'); return o; }
     function pad(s, n) { while (s.length < n) s = ' ' + s; return s; }
     var rows = '<div class="vr">' + vc(pad(a, w)) + '</div><div class="vr"><span class="vc op">×</span>' + vc(pad(b, w - 1)) + '</div><div class="vline"></div>';
     for (var i = 0; i < (lines || 1); i++) rows += '<div class="vr res"><span class="vc op"></span><span class="blank vblank" style="min-width:calc(' + resLen + ' * 1.28em)"></span></div>';
-    return '<span class="vert">' + rows + '</span>';
+    return '<span class="vert' + (isDec ? ' decvert' : '') + '">' + rows + '</span>';
   }
   // 곱의 소수점의 위치
   G.decpoint = function (rng, p) {
-    var a = ri(rng, 101, 999) / 100, k = pick(rng, [10, 100, 1000]);
-    var r = Number((a * k).toFixed(2));
-    return P(E(decStr(a, 2) + ' × ' + k + ' = □'), A_num(M.parseNum(String(r)), String(r)), decStr(a, 2) + ' × ' + k + ' = ' + r);
+    var aStr = decRandStr(rng, true), k = pick(rng, [10, 100, 1000]);
+    var r = Number((Number(aStr) * k).toFixed(2));
+    var rStr = String(r);
+    return P(E(aStr + ' × ' + k + ' = □'), A_num(M.parseNum(rStr), rStr), aStr + ' × ' + k + ' = ' + rStr);
   };
   // 소수 ÷ 자연수 (6-1 3단원)
   G.decdivnat = function (rng, p) {
@@ -523,21 +595,24 @@
     });
     var mode = p.mode;
     var val = mode === 'gcd' ? r[2] : lcm(r[0], r[1]);
-    var html = '<span class="qline"><span class="qtext">' + M.ladderHTML(r[0], r[1], '') + '</span></span>' + BL;
+    // v3.7: 사다리 격자 대신 거꾸로 나눗셈 ) a  b + 아래 가로선 + → [ ]
+    var html = M.backdivHTML(r[0], r[1]);
     return P(html, A_num(F(val), String(val)), r[0] + ', ' + r[1] + ' → ' + (mode === 'gcd' ? '최대공약수 ' : '최소공배수 ') + val);
   };
 
-  // ============ 어림하기 (5-2 1단원) ============
+  // ============ 어림하기 (5-2 1단원) — v3.7: 세~다섯 자리 수 골고루, 만 단위까지 ============
   G.round = function (rng, p) {
     var place = p.place || 10;
     var mode = p.mode;
-    var n = ri(rng, place * 3, place * 90);
+    var digits = pick(rng, [3, 4, 5]); // 세 자리·네 자리·다섯 자리 골고루
+    var lo = Math.pow(10, digits - 1), hi = Math.pow(10, digits) - 1;
+    if (digits === 3 && place === 1000 && mode !== 'up') digits = pick(rng, [4, 5]); // 버림·반올림으로 0이 되지 않게
+    var n = ri(rng, Math.pow(10, digits - 1), Math.pow(10, digits) - 1);
     var v;
     if (mode === 'up') v = Math.ceil(n / place) * place;
     else if (mode === 'down') v = Math.floor(n / place) * place;
     else v = Math.round(n / place) * place;
-    if (v === n) return null;
-    var pname = place === 10 ? '십' : place === 100 ? '백' : '천';
+    if (v === n || v <= 0) return null;
     return P(E(n + ' → □'), A_num(F(v), String(v)), n + ' → ' + v);
   };
 
@@ -576,7 +651,7 @@
       var den = pick(rng, [2, 4, 5, 10, 20, 25, 50, 100, 8, 40]), num = ri(rng, 1, den - 1);
       var val = num / den * 100;
       var vs = Number(val.toFixed(1));
-      return P(E(num + '/' + den + ' = □ %'), A_num(F(vs, 100), String(vs)), num + '/' + den + ' × 100 = ' + vs + '%');
+      return P(E(num + '/' + den + ' = □ %'), A_num(M.parseNum(String(vs)), String(vs)), num + '/' + den + ' × 100 = ' + vs + '%');
     }
     var dv = pick(rng, [0.05, 0.12, 0.25, 0.4, 0.75, 0.9, 0.35, 1.2, 2.5, 0.64, 0.08, 1.5]);
     return P(E(String(dv) + ' = □ %'), A_num(F(Math.round(dv * 100)), String(Math.round(dv * 100))), dv + ' × 100 = ' + Math.round(dv * 100) + '%');
@@ -607,18 +682,44 @@
     return P(html, A_series([F(r[3]), F(r[4])], r[3] + ', ' + r[4], true, ''), r[0] + ' × ' + r[1] + '/' + (r[1] + r[2]) + ' = ' + r[3] + ', ' + r[0] + ' × ' + r[2] + '/' + (r[1] + r[2]) + ' = ' + r[4]);
   };
 
-  // ============ 5-2 분수와 소수 크기 비교 ============
+  // ============ 5-2 분수와 소수 크기 비교 (v3.7: 대분수·분모 세 자리·소수 셋째 자리까지) ============
   G.fracDecCompare = function (rng, p) {
-    var d = pick(rng, [2, 4, 5, 8, 10, 20]), n = ri(rng, 1, d - 1);
-    var f = F(n, d), dec = M.fToDec(f);
-    if (!dec) return null;
-    var other = Number((Number(dec) + pick(rng, [-0.3, -0.2, -0.1, 0.1, 0.2, 0.5])).toFixed(2));
-    if (other <= 0) return null;
-    var sym = Number(dec) > other ? '>' : (Number(dec) < other ? '<' : '=');
-    var t = ri(rng, 1, 2);
-    if (t === 1) return P(E(n + '/' + d + ' □ ' + other), A_sym(sym), n + '/' + d + ' = ' + dec + ' ' + sym + ' ' + other);
-    return P(E(other + ' □ ' + n + '/' + d), A_sym(sym === '>' ? '<' : sym === '<' ? '>' : '='), other + ' ' + (sym === '>' ? '<' : '>') + ' ' + n + '/' + d + ' (= ' + dec + ')');
+    var type = rng(); // 0.45 진분수, 0.35 대분수, 0.2 분모가 큰 진분수
+    var f, fHtml;
+    if (type < 0.38) {
+      var d = pick(rng, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 19, 20, 25, 40, 50]);
+      var n = ri(rng, 1, d - 1);
+      f = F(n, d);
+      fHtml = '<span class="fr"><span class="fn">' + n + '</span><span class="fd">' + d + '</span></span>';
+    } else if (type < 0.72) {
+      var d2 = pick(rng, [4, 5, 6, 8, 9, 10, 12, 15, 20, 25, 50, 100, 250]);
+      var n2 = ri(rng, 1, d2 - 1), w = ri(rng, 1, 3);
+      f = F(w * d2 + n2, d2);
+      fHtml = '<span class="mx"><span class="mi">' + w + '</span><span class="fr"><span class="fn">' + n2 + '</span><span class="fd">' + d2 + '</span></span></span>';
+    } else {
+      var d3 = pick(rng, [11, 12, 13, 15, 16, 19, 20, 25, 40, 50, 100, 125, 250]);
+      var n3 = ri(rng, 1, d3 - 1);
+      f = F(n3, d3);
+      fHtml = '<span class="fr"><span class="fn">' + n3 + '</span><span class="fd">' + d3 + '</span></span>';
+    }
+    // 소수: 소수 1~3자리, 1 이상도 섞는다
+    var pl = ri(rng, 1, 3);
+    var ge1 = rng() < 0.45;
+    var ip = ge1 ? ri(rng, 1, 3) : 0;
+    var fracInt = pl === 1 ? ri(rng, 1, 9) : (pl === 2 ? ri(rng, 1, 99) : ri(rng, 1, 999));
+    var decStr = String(ip) + '.' + String(fracInt).padStart(pl, '0');
+    var other = M.parseNum(decStr);
+    if (!other) return null;
+    var cmp = f.n * other.d - other.n * f.d;
+    if (cmp === 0) return null;
+    var sym = cmp > 0 ? '>' : '<';
+    if (rng() < 0.5) {
+      return P('<span class="eq fdcmp">' + fHtml + ' <span class="blank qblank"></span> ' + decStr + '</span>', A_sym(sym), nst(f) + ' ' + sym + ' ' + decStr);
+    }
+    var sym2 = sym === '>' ? '<' : '>';
+    return P('<span class="eq fdcmp">' + decStr + ' <span class="blank qblank"></span> ' + fHtml + '</span>', A_sym(sym2), decStr + ' ' + sym2 + ' ' + nst(f));
   };
+  function nst(f) { return f.d === 1 ? String(f.n) : (f.n < f.d ? f.n + '/' + f.d : Math.floor(f.n / f.d) + ' ' + (f.n % f.d) + '/' + f.d); }
 
   global.GENS3 = G;
 })(typeof window !== 'undefined' ? window : globalThis);
