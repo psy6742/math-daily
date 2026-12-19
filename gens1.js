@@ -498,8 +498,8 @@
     a = String(a); b = String(b);
     var w = Math.max(a.length, b.length) + 1;
     var rows = '<div class="vr">' + vc(padL(a, w)) + '</div><div class="vr"><span class="vc op">×</span>' + vc(padL(b, w - 1)) + '</div><div class="vline"></div>';
-    var n = lines || 1;
-    for (var i = 0; i < n; i++) rows += '<div class="vr res"><span class="vc op"></span><span class="blank vblank" style="min-width:calc(' + (i === 0 ? resLen : w) + ' * 1.28em)"></span></div>';
+    // v3.9: 답 입력 칸은 한 줄(아이 모드 5칸 격자)만 — 남아 있던 긴 하늘색 칸을 모두 없앤다
+    rows += '<div class="vr res"><span class="vc op"></span><span class="blank vblank" style="min-width:calc(' + (resLen || w) + ' * 1.28em)"></span></div>';
     return '<span class="vert">' + rows + '</span>';
   }
   function padL(s, n) { while (s.length < n) s = ' ' + s; return s; }

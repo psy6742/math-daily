@@ -174,14 +174,11 @@
     var rows = '<div class="vr">' + vChars(padLeft(a, w)) + '</div>' +
       '<div class="vr"><span class="vc op">×</span>' + vChars(padLeft(b, w - 1)) + '</div>' +
       '<div class="vline"></div>';
-    var nl = mulLines || 1;
-    for (var i = 0; i < nl; i++) {
-      var lw = i === 0 ? resultLen : w;
-      rows += '<div class="vr res"><span class="vc op"></span><span class="blank vblank" style="min-width:calc(' + (i === 0 ? resultLen : w) + ' * 1.28em)"></span></div>';
-    }
+    // v3.9: 답 입력 칸은 항상 한 줄(5칸 격자)만 — 남는 긴 하늘색 칸을 만들지 않는다
+    rows += '<div class="vr res"><span class="vc op"></span><span class="blank vblank" style="min-width:calc(' + (resultLen || w) + ' * 1.28em)"></span></div>';
     return '<span class="vert">' + rows + '</span>';
   }
-  var LD_CW = 1.02, LD_CURVE = 0.40, LD_OVER = 0.06, LD_H = 1.15, LD_SW = 0.1, LD_DOT = 0.34; // v3.8: 소수점 칸 폭 축소
+  var LD_CW = 1.04, LD_CURVE = 0.40, LD_OVER = 0.06, LD_H = 1.15, LD_SW = 0.1, LD_DOT = 0.34; // v3.9: 숫자 칸 폭 1.04em(.ldiv .vc와 동일)·소수점 칸 .34em — 가로 막대가 끝 숫자까지 닿는다
   function ldWidth(s) { // 글자 수 기준 폭 — 소수점(.)은 좁은 칸으로 계산해 SVG 괄호와 정렬을 맞춘다
     var w = 0; s = String(s);
     for (var i = 0; i < s.length; i++) w += (s[i] === '.' ? LD_DOT : LD_CW);
@@ -193,8 +190,9 @@
     var W = LD_CURVE + ldWidth(dv) + LD_OVER;
     var d = 'M' + (W - 0.02).toFixed(3) + ' 0.06 H0.05 C0.33 0.32 0.42 0.76 0.10 1.09';
     var dds = '', cells = '';
-    for (var i = 0; i < nD; i++) dds += '<span class="vc">' + ds[i] + '</span>';
-    for (var j = 0; j < nV; j++) cells += '<span class="vc">' + dv[j] + '</span>';
+    function ldCell(ch) { return ch === '.' ? '<span class="vc dot">.</span>' : '<span class="vc">' + ch + '</span>'; } // v3.9: 소수점은 좁은 칸(vc dot) — 괄호 가로 막대가 숫자 끝까지 닿는다
+    for (var i = 0; i < nD; i++) dds += ldCell(ds[i]);
+    for (var j = 0; j < nV; j++) cells += ldCell(dv[j]);
     // 몫 자릿수 힌트를 없애기 위해 자리 폭을 몫 길이로 정하지 않고 고정 슬롯을 둔다 (아이 모드에서 5칸 격자로 바뀜)
     return '<span class="ldiv" data-nv="' + nV + '"><span class="lq"><span class="vdivslot"></span></span>' +
       '<span class="lbot"><span class="ld">' + dds + '</span>' +

@@ -412,7 +412,7 @@
     function vc(s) { var o = ''; for (var i = 0; i < s.length; i++) o += s[i] === ' ' ? '<span class="vc"></span>' : (s[i] === '.' ? '<span class="vc dot">.</span>' : '<span class="vc">' + s[i] + '</span>'); return o; }
     function pad(s, n) { while (s.length < n) s = ' ' + s; return s; }
     var rows = '<div class="vr">' + vc(pad(a, w)) + '</div><div class="vr"><span class="vc op">×</span>' + vc(pad(b, w - 1)) + '</div><div class="vline"></div>';
-    for (var i = 0; i < (lines || 1); i++) rows += '<div class="vr res"><span class="vc op"></span><span class="blank vblank" style="min-width:calc(' + resLen + ' * 1.28em)"></span></div>';
+    rows += '<div class="vr res"><span class="vc op"></span><span class="blank vblank" style="min-width:calc(' + (resLen || w) + ' * 1.28em)"></span></div>'; // v3.9: 한 줄만
     return '<span class="vert' + (isDec ? ' decvert' : '') + '">' + rows + '</span>';
   }
   // 곱의 소수점의 위치
