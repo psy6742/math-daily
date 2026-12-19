@@ -275,8 +275,9 @@
     var forceProper = rng() < 0.35;
     var f1 = factorTok(forceProper), f2 = factorTok(forceProper), f3 = factorTok(forceProper);
     var r6 = fMul(fMul(f1.f, f2.f), f3.f);
+    if (r6.n > 999 || r6.d > 999) return null; // 입력 칸 3자리 이하
     var ans6 = A_num(r6, frac(r6));
-    ans6.ui = { kind: 'mixed' }; // 답 자리는 힌트 없이 항상 대분수 칸(□ □/□)
+    ans6.ui = undefined; // v3.8: 답 칸은 fracflex(빈칸 1칸 → 분수/대분수 버튼)로 통일 — driver.applyAnsUI가 fmul에 붙인다
     return P(E(f1.tok + ' × ' + f2.tok + ' × ' + f3.tok + ' = □'), ans6, f1.tok + ' × ' + f2.tok + ' × ' + f3.tok + ' = ' + fMix(r6));
   };
   // 분수의 나눗셈
@@ -421,73 +422,192 @@
     var rStr = String(r);
     return P(E(aStr + ' × ' + k + ' = □'), A_num(M.parseNum(rStr), rStr), aStr + ' × ' + k + ' = ' + rStr);
   };
-  // 소수 ÷ 자연수 (6-1 3단원)
+  // v3.8: 정수 스케일 → 문자열 (부동소수점 오차 없이, 소수 자리에 소수점 없는 정수 금지 규칙을 지킨다)
+  function decFromScaled(scaled, places) { // 소수점을 반드시 포함 (끝 0은 정리, 소수부가 비면 .0)
+    var neg = scaled < 0; var s = String(Math.abs(Math.round(scaled)));
+    if (places <= 0) return (neg ? '-' : '') + s;
+    while (s.length <= places) s = '0' + s;
+    var ip = s.slice(0, s.length - places), fp = s.slice(s.length - places).replace(/0+$/, '');
+    return (neg ? '-' : '') + ip + '.' + (fp || '0');
+  }
+  function numFromScaled(scaled, places) { // 소수점이 필요할 때만 (정수면 정수로)
+    var neg = scaled < 0; var s = String(Math.abs(Math.round(scaled)));
+    if (places <= 0) return (neg ? '-' : '') + s;
+    while (s.length <= places) s = '0' + s;
+    var ip = s.slice(0, s.length - places), fp = s.slice(s.length - places).replace(/0+$/, '');
+    return (neg ? '-' : '') + ip + (fp ? '.' + fp : '');
+  }
+  // 소수 ÷ 자연수 (6-1 3단원) — v3.8 차시별 규칙
+  //   m1: 나누는 수 한 자리(2~9) · m2: 나누는 수 십의 자리(11~99) · m3: 몫이 소수 두 자리(피제수 정수부 십의 자리까지, 예: 64.65)
+  //   m4: 몫의 자연수가 0 (한·두 자리 자연수로 나누기: 16)7.68, 82)63.14) · m5: 소수 끝자리 아래 0을 내림(26)84.5)
+  //   m6: 몫의 소수 첫째 자리가 0 (2)18.08, 51)54.57, 5)0.17) · nat: 자연수 ÷ 자연수 — 이름에 '자연수'가 있으니 두 수 모두 자연수만
   G.decdivnat = function (rng, p) {
     var mode = p.mode;
-    var a, b, q, pl;
-    if (mode === 'm1') { pl = 1; b = ri(rng, 2, 9); q = ri(rng, 11, 99) / 10; a = q * b; }
-    else if (mode === 'm2') { pl = 1; b = ri(rng, 2, 9); q = ri(rng, 11, 99) / 10; a = q * b; }
-    else if (mode === 'm3') { pl = 2; b = ri(rng, 2, 9); q = ri(rng, 11, 99) / 100; a = q * b; }
-    else if (mode === 'm4') { pl = 2; b = ri(rng, 2, 9); q = ri(rng, 101, 999) / 1000; a = q * b; } // 몫의 자연수 0
-    else if (mode === 'm5') { b = ri(rng, 2, 8); q = Number((ri(rng, 11, 99) / 10).toFixed(2)); a = Number((q * b).toFixed(2)); pl = 1; }
-    else if (mode === 'm6') { pl = 2; b = ri(rng, 2, 9); q = Number((ri(rng, 101, 199) / 1000).toFixed(3)); a = Number((q * b).toFixed(2)); } // 몫의 소수 첫째자리 0
-    else { b = ri(rng, 3, 9); q = Number((ri(rng, 11, 99) / 10).toFixed(1)); a = b * q; pl = 1; } // 자연수÷자연수(몫이 소수)
-    a = Number(a.toFixed(2)); q = Number(q.toFixed(3));
-    if (!isFinite(a) || a <= 0) return null;
-    var aStr = (mode === 'm3' || mode === 'm4' || mode === 'm6') ? a.toFixed(2) : String(a);
-    var qStr = String(q);
-    var isNat = mode === 'nat';
-    var html = p.form === 'v' ? M.longDiv((isNat ? String(a) : aStr), b) : E((isNat ? String(a) : aStr) + ' ÷ ' + b + ' = □');
-    var ans = A_num(M.parseNum(qStr), qStr);
-    if (p.form === 'v') ans.ui = { kind: 'vdiv', rem: false };
-    return P(html, ans, (isNat ? a : aStr) + ' ÷ ' + b + ' = ' + qStr);
+    return retry(rng, function () {
+      var b, aStr, qStr, isNat = (mode === 'nat');
+      if (mode === 'm1') {
+        b = ri(rng, 2, 9); var q10 = ri(rng, 11, 99);
+        if (q10 % 10 === 0) return null;
+        var a10 = q10 * b;
+        if (a10 % 10 === 0 || a10 >= 1000) return null;
+        aStr = decFromScaled(a10, 1); qStr = decFromScaled(q10, 1);
+      } else if (mode === 'm2') {
+        b = ri(rng, 11, 99); var q10b = ri(rng, 1, 99);
+        if (q10b % 10 === 0) return null;
+        var a10b = q10b * b;
+        if (a10b % 10 === 0 || a10b >= 1000) return null;
+        aStr = decFromScaled(a10b, 1); qStr = decFromScaled(q10b, 1);
+      } else if (mode === 'm3') {
+        b = ri(rng, 2, 9); var q100 = ri(rng, 101, 9999);
+        if (q100 % 10 === 0) return null;
+        var a100 = q100 * b;
+        if (a100 % 100 === 0 || a100 >= 10000) return null;
+        aStr = decFromScaled(a100, 2); qStr = decFromScaled(q100, 2);
+      } else if (mode === 'm4') {
+        var two = rng() < 0.58;
+        b = two ? ri(rng, 11, 99) : ri(rng, 2, 9);
+        var q100b = (rng() < 0.38) ? ri(rng, 1, 9) * 10 : ri(rng, 1, 99);
+        var a100b = q100b * b;
+        if (a100b % 100 === 0 || a100b >= 10000) return null;
+        aStr = decFromScaled(a100b, 2); qStr = decFromScaled(q100b, 2);
+      } else if (mode === 'm5') {
+        var t5 = rng();
+        b = t5 < 0.34 ? ri(rng, 3, 9) : ri(rng, 11, 99);
+        var q100c = ri(rng, 101, 999);
+        if (q100c % 10 === 0) return null;
+        var a100c = q100c * b;
+        if (a100c % 10 !== 0 || a100c % 100 === 0 || a100c >= 10000) return null;
+        aStr = decFromScaled(a100c, 2); qStr = decFromScaled(q100c, 2);
+      } else if (mode === 'm6') {
+        b = rng() < 0.4 ? ri(rng, 2, 9) : ri(rng, 11, 99);
+        var w6 = ri(rng, 0, 9), h6 = ri(rng, 0, 9), t6 = ri(rng, 0, 9);
+        if (h6 === 0 && t6 === 0) return null;
+        var q1000 = w6 * 1000 + h6 * 10 + t6; // 소수 첫째 자리(백분의 일 자리)가 0
+        if (q1000 < 10) return null;
+        var a1000 = q1000 * b;
+        if (a1000 % 1000 === 0 || a1000 >= 100000 || a1000 < 50) return null;
+        aStr = decFromScaled(a1000, 3); qStr = decFromScaled(q1000, 3);
+      } else {
+        b = pick(rng, [2, 4, 5, 8, 10, 20, 25, 40, 50, 2, 4, 5, 8]);
+        var aNat = rng() < 0.25 ? ri(rng, 101, 999) : ri(rng, 11, 99);
+        if (aNat % b === 0) return null;
+        var qn = aNat * 1000 / b;
+        if (qn % 1 !== 0) return null;
+        aStr = String(aNat); qStr = decFromScaled(qn, 3);
+        if (aStr.indexOf('.') >= 0 || qStr.indexOf('.') < 0) return null;
+      }
+      if (!isNat && (aStr.indexOf('.') < 0 || qStr.indexOf('.') < 0)) return null;
+      if (!isNat && /[.][0]$/.test(aStr)) return null;
+      if (!isNat && /[.][0]$/.test(qStr)) return null;
+      if (Number(aStr) <= 0 || Number(aStr) >= 1000) return null;
+      var html = p.form === 'v' ? M.longDiv(aStr, b) : E(aStr + ' ÷ ' + b + ' = □');
+      var ans = A_num(M.parseNum(qStr), qStr);
+      if (p.form === 'v') ans.ui = { kind: 'vdiv', rem: false };
+      return P(html, ans, aStr + ' ÷ ' + b + ' = ' + qStr);
+    });
   };
-  // 자연수 ÷ 자연수 (몫을 반올림하여 첫째/둘째 자리까지) — 표 두 칸
+  // 자연수 ÷ 자연수 (몫을 반올림하여 첫째/둘째 자리까지) — v3.8: 표 안의 두 칸에 각각 입력
   G.decdivround = function (rng, p) {
-    var a = ri(rng, 10, 99), b = ri(rng, 3, 9);
-    if (a % b === 0) return null;
-    var q1 = (a / b).toFixed(1), q2 = (a / b).toFixed(2);
-    var html = tableHTML(['문제', '소수 첫째 자리까지', '소수 둘째 자리까지'], [[a + ' ÷ ' + b, '', '']], 'roundtab') +
-      '<span class="qline"><span class="qtext">반올림한 몫을 차례로</span></span>' + BL;
-    var ansHtml = q1 + ', ' + q2;
-    var series = [M.parseNum(q1), M.parseNum(q2)];
-    return P(html, A_series(series, ansHtml, true, ''), a + ' ÷ ' + b + ' = ' + (a / b).toFixed(4) + ' → ' + q1 + ', ' + q2);
+    return retry(rng, function () {
+      var a = ri(rng, 10, 99), b = ri(rng, 3, 9);
+      if (a % b === 0) return null;
+      var qv = a / b;
+      var t1 = Math.abs((qv * 10) % 1 - 0.5), t2 = Math.abs((qv * 100) % 1 - 0.5);
+      if (t1 < 1e-6 || t2 < 1e-6) return null; // 딱 .5 경계는 반올림이 모호해 피한다
+      var q1 = (Math.round(qv * 10 + 1e-9) / 10).toFixed(1);
+      var q2 = (Math.round(qv * 100 + 1e-9) / 100).toFixed(2);
+      var ansHtml = q1 + ', ' + q2;
+      var ans = A_series([M.parseNum(q1), M.parseNum(q2)], ansHtml, true, '');
+      ans.ui = { kind: 'boxes', n: 2, max: [5, 5], need: [0, 1], join: 'comma' };
+      ans.parts = [q1, q2];
+      var html = tableHTML(['문제', '소수 첫째 자리까지', '소수 둘째 자리까지'], [[a + ' ÷ ' + b, BL, BL]], 'roundtab');
+      return P(html, ans, a + ' ÷ ' + b + ' = ' + qv.toFixed(4) + ' → ' + q1 + ', ' + q2);
+    });
   };
-  // 소수의 나눗셈에서 나머지 구하기
+  // 소수의 나눗셈에서 나머지 구하기 — v3.8: 나누는 수도 나누어지는 수도 반드시 소수
   G.decdivrem = function (rng, p) {
-    var b = ri(rng, 11, 89) / 10;
-    var q = ri(rng, 2, 9);
-    var r = ri(rng, 1, 9) / 10;
-    var a = Number((b * q + r).toFixed(1));
-    var qs = String(q), rs = r.toFixed(1);
-    var html = p.form === 'v' ? M.longDiv(String(a), String(b)) : E(a + ' ÷ ' + b + ' = □');
-    var ansr = A_rem(F(q), M.parseNum(rs), q + ' ⋯ ' + rs);
-    if (p.form === 'v') ansr.ui = { kind: 'vdiv', rem: true };
-    return P(html, ansr, a + ' ÷ ' + b + ' = ' + q + ' ⋯ ' + rs);
+    return retry(rng, function () {
+      var b10 = ri(rng, 11, 89); if (b10 % 10 === 0) return null; // 1.1~8.9 (소수 한 자리)
+      var q = ri(rng, 2, 12);
+      var r100 = ri(rng, 1, b10 * 10 - 1); // 나머지 < 나누는 수, 소수 두 자리까지
+      var a100 = q * b10 * 10 + r100;
+      if (a100 % 100 === 0 || a100 < 10) return null; // 나누어지는 수는 소수(정수 금지)
+      var aStr = decFromScaled(a100, 2), bStr = decFromScaled(b10, 1), rs = decFromScaled(r100, 2);
+      if (aStr.indexOf('.') < 0 || bStr.indexOf('.') < 0) return null;
+      if (/[.][0]$/.test(aStr)) return null;
+      var html = p.form === 'v' ? M.longDiv(aStr, bStr) : E(aStr + ' ÷ ' + bStr + ' = □');
+      var ansr = A_rem(F(q), M.parseNum(rs), q + ' ⋯ ' + rs);
+      if (p.form === 'v') ansr.ui = { kind: 'vdiv', rem: true };
+      return P(html, ansr, aStr + ' ÷ ' + bStr + ' = ' + q + ' ⋯ ' + rs);
+    });
   };
-  // 소수 ÷ 소수
+  // 소수 ÷ 소수 — v3.8: 자릿수 규칙·소수점 있는 수만
   G.decdivdec = function (rng, p) {
     var t = p.pat;
-    var b, q, a;
-    if (t === 'd1d1') { b = ri(rng, 11, 89) / 10; q = ri(rng, 2, 9); }
-    else if (t === 'd2d2') { b = ri(rng, 101, 899) / 100; q = ri(rng, 2, 9); }
-    else if (t === 'diff') { b = pick(rng, [1.5, 2.5, 0.5, 1.2, 2.4, 3.6, 0.25, 1.25]); q = ri(rng, 2, 8); }
-    else if (t === 'natdec') { b = pick(rng, [0.5, 1.5, 2.5, 0.4, 1.2, 2.4]); q = ri(rng, 2, 9); a = q * b; }
-    else { b = ri(rng, 11, 99) / 10; q = ri(rng, 2, 8); }
-    a = Number((b * q).toFixed(2));
-    var aStr = String(a), bStr = String(b);
-    var pa = decPlace(aStr), pb = decPlace(bStr);
-    if (pa > pb) aStr = a.toFixed(pb < 1 ? pa : Math.max(pa, pb));
-    var html = p.form === 'v' ? M.longDiv(aStr, bStr) : E(aStr + ' ÷ ' + bStr + ' = □');
-    var ansq = A_num(F(q), String(q));
-    if (p.form === 'v') ansq.ui = { kind: 'vdiv', rem: false };
-    return P(html, ansq, aStr + ' ÷ ' + bStr + ' = ' + q);
+    return retry(rng, function () {
+      var aStr, bStr, qStr, ansq;
+      if (t === 'd1d1') { // 소수 한 자리 ÷ 소수 한 자리
+        var b10 = ri(rng, 11, 89); if (b10 % 10 === 0) return null;
+        var q = ri(rng, 2, 9); var a10 = b10 * q;
+        if (a10 % 10 === 0) return null;
+        aStr = decFromScaled(a10, 1); bStr = decFromScaled(b10, 1); qStr = String(q);
+      } else if (t === 'd2d2') { // 소수 두 자리 ÷ 소수 두 자리
+        var b100 = ri(rng, 101, 899); if (b100 % 10 === 0) return null;
+        var q2 = ri(rng, 2, 9); var a100 = b100 * q2;
+        if (a100 % 10 === 0 || a100 >= 10000) return null; // 피제수도 소수 두 자리
+        aStr = decFromScaled(a100, 2); bStr = decFromScaled(b100, 2); qStr = String(q2);
+      } else if (t === 'diff') { // 자릿수가 다른 두 소수 — 반드시 서로 다른 자릿수 (0.8 ) 5.36, 3.5 ) 2.205)
+        var b10d = ri(rng, 11, 99); if (b10d % 10 === 0) return null;
+        var q100 = ri(rng, 20, 999); // 0.20~9.99
+        var a1000 = b10d * q100; // 천분의 일 자리까지
+        if (a1000 % 100 === 0 || a1000 >= 100000) return null; // 피제수 소수 둘째 자리 이하 → 나누는 수(한 자리)와 자릿수가 다름
+        aStr = decFromScaled(a1000, 3); bStr = decFromScaled(b10d, 1); qStr = decFromScaled(q100, 2);
+        if (decPlace(aStr) === decPlace(bStr)) return null;
+      } else if (t === 'natdec') { // 자연수 ÷ 소수 — 피제수는 자연수만, 나누는 수는 소수
+        var b100n = pick(rng, [50, 150, 250, 40, 120, 240, 20, 80, 160, 25, 125, 450, 75, 15, 35, 65, 30, 90, 60]);
+        if (b100n % 100 === 0) return null;
+        var qn = ri(rng, 2, 9);
+        var a100n = qn * b100n; if (a100n % 100 !== 0) return null;
+        var aNat = a100n / 100; if (aNat <= 0 || aNat >= 100) return null;
+        aStr = String(aNat); bStr = decFromScaled(b100n, 2); qStr = String(qn);
+        if (aStr.indexOf('.') >= 0 || bStr.indexOf('.') < 0) return null;
+      } else {
+        var b10x = ri(rng, 11, 99); if (b10x % 10 === 0) return null;
+        var qx = ri(rng, 2, 8); var a10x = b10x * qx;
+        if (a10x % 10 === 0) return null;
+        aStr = decFromScaled(a10x, 1); bStr = decFromScaled(b10x, 1); qStr = String(qx);
+      }
+      var html = p.form === 'v' ? M.longDiv(aStr, bStr) : E(aStr + ' ÷ ' + bStr + ' = □');
+      ansq = A_num(M.parseNum(qStr), qStr);
+      if (p.form === 'v') ansq.ui = { kind: 'vdiv', rem: false };
+      return P(html, ansq, aStr + ' ÷ ' + bStr + ' = ' + qStr);
+    });
   };
-  // 몫을 반올림하여 소수 둘째 자리까지
+  // 몫을 반올림하여 소수 둘째 자리까지 — v3.8: 잠수네 수준(42.195 ÷ 2.5, 73.96 ÷ 9.5, 62.49 ÷ 7.28)까지 상향
   G.decquotround = function (rng, p) {
-    var a = pick(rng, [3.7, 5.2, 8.1, 4.9, 7.3, 2.6]), b = pick(rng, [1.3, 1.7, 2.3, 0.9, 1.1]);
-    var q = (a / b).toFixed(2);
-    return P(E(a + ' ÷ ' + b + ' = □'), A_num(M.parseNum(q), q), a + ' ÷ ' + b + ' = ' + (a / b).toFixed(4) + ' → ' + q);
+    return retry(rng, function () {
+      var ap = pick(rng, [1, 2, 3, 2, 3, 1]), aScaled, places = ap;
+      if (ap === 1) aScaled = ri(rng, 2, 999);
+      else if (ap === 2) aScaled = ri(rng, 10, 9999);
+      else aScaled = ri(rng, 100, 99999);
+      if (aScaled % 10 === 0) return null;
+      var aStr = decFromScaled(aScaled, places);
+      var bp = rng() < 0.55 ? 1 : 2, bScaled;
+      if (bp === 1) bScaled = ri(rng, 5, 162); else bScaled = ri(rng, 15, 1620);
+      if (bp === 1 && bScaled % 10 === 0) return null;
+      if (bp === 2 && (bScaled % 10 === 0 || bScaled % 100 === 0)) return null;
+      var bStr = bp === 1 ? decFromScaled(bScaled, 1) : decFromScaled(bScaled, 2);
+      if (bStr.indexOf('.') < 0) return null;
+      var a = Number(aStr), b = Number(bStr);
+      if (!(b > 0.05) || b > 16.5) return null;
+      var qv = a / b;
+      if (!(qv > 0.05) || qv >= 100) return null;
+      var t2 = Math.abs((qv * 100) % 1 - 0.5), t3 = (qv * 100) % 1;
+      if (Math.abs(t3) < 1e-6) return null; // 이미 소수 둘째 자리까지 떨어지는 수
+      if (t2 < 1e-5) return null; // 반올림 경계 .5
+      var q2 = (Math.round(qv * 100 + 1e-9) / 100).toFixed(2);
+      return P(E(aStr + ' ÷ ' + bStr + ' = □'), A_num(M.parseNum(q2), q2), aStr + ' ÷ ' + bStr + ' = ' + qv.toFixed(4) + ' → ' + q2);
+    });
   };
 
   // ============ 혼합계산 (5-1 1단원) ============
@@ -627,48 +747,192 @@
     return P('<span class="qline"><span class="qtext">' + qt + '</span></span>' + BL,
       { k: 'ratio2', items: [F(ans[0]), F(ans[1])], html: ans[0] + ' : ' + ans[1] }, ans[0] + ' : ' + ans[1]);
   };
+  // 가장 간단한 자연수의 비로 나타내기 — v3.8: 자연수 비 + 소수·분수(대분수)·소수 혼합 비
   G.ratioSimplest = function (rng, p) {
-    var g = ri(rng, 2, 12), a = ri(rng, 2, 18), b = ri(rng, 2, 18);
-    if (gcd(a, b) !== 1) return null;
-    if (a === b) return null;
-    return P('<span class="qline"><span class="qtext">' + (a * g) + ' : ' + (b * g) + '</span></span>' + BL,
-      { k: 'ratio2', items: [F(a), F(b)], html: a + ' : ' + b }, (a * g) + ' : ' + (b * g) + ' ÷ ' + g + ' = ' + a + ' : ' + b);
+    return retry(rng, function () {
+      var t1, t2, f1, f2;
+      function randProper() {
+        var d = ri(rng, 2, 9), n = ri(rng, 1, d - 1);
+        if (gcd(n, d) !== 1) return null;
+        return { tok: n + '/' + d, f: F(n, d) };
+      }
+      function randMixed() {
+        var d = ri(rng, 2, 9), n = ri(rng, 1, d - 1), w = ri(rng, 1, 4);
+        if (gcd(n, d) !== 1) return null;
+        return { tok: w + '_' + n + '/' + d, f: F(w * d + n, d) };
+      }
+      function randDec() {
+        var s100 = pick(rng, [25, 50, 75, 20, 40, 60, 80, 15, 35, 65, 85, 5, 125, 150, 175, 225, 250, 45, 90]);
+        var v = F(s100, 100), ds = M.fToDec(v);
+        if (!ds || ds.indexOf('.') < 0) return null;
+        return { tok: ds, f: v };
+      }
+      function randMixAny() { return rng() < 0.5 ? randProper() : randMixed(); }
+      var kind = rng();
+      if (kind < 0.24) { // 자연수 : 자연수
+        var g = ri(rng, 2, 12), a = ri(rng, 2, 18), b = ri(rng, 2, 18);
+        if (gcd(a, b) !== 1 || a === b) return null;
+        t1 = String(a * g); t2 = String(b * g); f1 = F(a * g); f2 = F(b * g);
+      } else if (kind < 0.47) { // 소수 : 소수 (16.2 : 25.2, 0.63 : 0.9)
+        var a2 = ri(rng, 2, 14), b2 = ri(rng, 2, 14);
+        if (gcd(a2, b2) !== 1 || a2 === b2) return null;
+        var s100b = pick(rng, [5, 6, 7, 8, 9, 12, 15, 18, 24, 25, 35, 36, 45, 48, 60, 75, 90, 125, 135, 150, 175, 225, 250]);
+        var x100 = a2 * s100b, y100 = b2 * s100b;
+        if (x100 % 100 === 0 || y100 % 100 === 0) return null; // 둘 다 소수(소수점 있음)
+        if (x100 >= 10000 || y100 >= 10000) return null;
+        t1 = decFromScaled(x100, 2); t2 = decFromScaled(y100, 2); f1 = F(a2); f2 = F(b2);
+      } else {
+        var A = null, B = null, tries = 0;
+        var cats = ri(rng, 1, 5);
+        while (tries++ < 40) {
+          var x, y;
+          if (cats === 1) { x = randMixAny(); y = randMixAny(); }        // 분수·대분수 : 분수·대분수
+          else if (cats === 2) { x = randMixAny(); y = randDec(); }       // 분수·대분수 : 소수
+          else if (cats === 3) { x = randDec(); y = randDec(); }          // 소수 : 소수
+          else if (cats === 4) { x = randMixed(); y = randMixed(); }      // 대분수 : 대분수
+          else { x = randDec(); y = randMixAny(); }                      // 소수 : 분수·대분수
+          if (!x || !y) continue;
+          if (x.tok === y.tok || (x.f.n === y.f.n && x.f.d === y.f.d)) continue;
+          A = x; B = y; break;
+        }
+        if (!A || !B) return null;
+        t1 = A.tok; t2 = B.tok; f1 = A.f; f2 = B.f;
+      }
+      var num = f1.n * f2.d, den = f1.d * f2.n;
+      if (!num || !den || num < 0 || den <= 0) return null;
+      var gg = gcd(num, den); num /= gg; den /= gg;
+      if (num === den || num > 200 || den > 200 || num < 1 || den < 1) return null;
+      var expr = t1 + ' : ' + t2 + ' = □';
+      return P(E(expr), { k: 'ratio2', items: [F(num), F(den)], html: num + ' : ' + den }, t1 + ' : ' + t2 + ' = ' + num + ' : ' + den);
+    });
   };
-  G.ratioRate = function (rng, p) { // 비교하는 양, 기준량, 비율(분수), 비율(소수)
-    var base = pick(rng, [2, 4, 5, 8, 10, 20, 25, 40, 50]);
-    var comp = ri(rng, 1, base - 1);
-    var mul = ri(rng, 2, 6);
-    var A = base * mul, B = comp * mul;
-    var f = F(comp, base), dec = M.fToDec(f);
-    if (!dec) return null;
-    var html = tableHTML(['비교하는 양', '기준량', '비율(분수)', '비율(소수)'], [[String(B), String(A), '', '']], 'ratiotab') +
-      '<span class="qline"><span class="qtext">비율을 분수와 소수로</span></span>' + BL;
-    var series = [f, M.parseNum(dec)];
-    return P(html, A_series(series, frac(f) + ', ' + dec, true, ''), B + ' 대 ' + A + ' → ' + frac(f) + ', ' + dec);
+  G.ratioRate = function (rng, p) { // 비교하는 양, 기준량, 비율(분수), 비율(소수) — v3.8: 표 안 4칸 입력, 문장 3종
+    return retry(rng, function () {
+      var q0 = pick(rng, [2, 4, 5, 8, 10, 20, 25, 40, 50]);
+      var p0 = ri(rng, 1, Math.min(q0 * 2 - 1, 99));
+      if (gcd(p0, q0) !== 1 || p0 === q0) return null;
+      var kmin = Math.max(1, Math.ceil(4 / Math.min(p0, q0)));
+      var kmax = Math.floor(99 / Math.max(p0, q0));
+      if (kmax < kmin) return null;
+      var k = ri(rng, kmin, kmax);
+      var x = p0 * k, y = q0 * k;
+      if (x < 4 || y < 4 || x > 99 || y > 99 || x === y) return null;
+      var f = F(p0, q0), dec = M.fToDec(f);
+      if (!dec || dec.indexOf('.') < 0 || dec.length > 6) return null;
+      var t = ri(rng, 1, 3), sentence;
+      if (t === 1) sentence = x + '와 ' + y + '의 비';
+      else if (t === 2) sentence = y + '에 대한 ' + x + '의 비';
+      else sentence = x + ' 대 ' + y;
+      var frCell = '<span class="qfr"><span class="blank ansblank"></span><i class="qfbar"></i><span class="blank ansblank"></span></span>';
+      var html = tableHTML(['문장', '비교하는 양', '기준량', '비율 (분수)', '비율 (소수)'], [[esc(sentence), BL, BL, frCell, BL]], 'ratiotab ratio4');
+      var parts = [String(x), String(y), String(p0), String(q0), dec];
+      var ans = M.A_custom(function (s) {
+        var ps = String(s).split(',').map(function (t) { return t.trim(); });
+        if (ps.length !== 5) return false;
+        if (!/^\d+$/.test(ps[0]) || !/^\d+$/.test(ps[1])) return false;
+        if (+ps[0] !== x || +ps[1] !== y) return false;
+        if (!/^\d+$/.test(ps[2]) || !/^\d+$/.test(ps[3])) return false;
+        var den = +ps[3]; if (!den) return false;
+        var ff = F(+ps[2], den);
+        if (ff.n !== f.n || ff.d !== f.d) return false;
+        var dv = M.parseNum(ps[4]); if (!dv) return false;
+        return dv.n * f.d === f.n * dv.d;
+      }, parts.join(', '), '');
+      ans.ui = { kind: 'boxes', n: 5, max: [2, 2, 2, 2, 6], need: [0, 1, 2, 3, 4], join: 'comma' };
+      ans.parts = parts;
+      return P(html, ans, sentence + ' → 비교하는 양 ' + x + ', 기준량 ' + y + ', 비율 ' + p0 + '/' + q0 + ' = ' + dec);
+    });
   };
+  // 분수·소수를 백분율로 — v3.8: 문제 옆 % 고정 제거, 숫자패드 % 버튼으로 %까지 입력(없으면 오답), 대분수·분모 세 자리 상향
   G.percent = function (rng, p) {
-    if (p.from === 'frac') {
-      var den = pick(rng, [2, 4, 5, 10, 20, 25, 50, 100, 8, 40]), num = ri(rng, 1, den - 1);
-      var val = num / den * 100;
-      var vs = Number(val.toFixed(1));
-      return P(E(num + '/' + den + ' = □ %'), A_num(M.parseNum(String(vs)), String(vs)), num + '/' + den + ' × 100 = ' + vs + '%');
-    }
-    var dv = pick(rng, [0.05, 0.12, 0.25, 0.4, 0.75, 0.9, 0.35, 1.2, 2.5, 0.64, 0.08, 1.5]);
-    return P(E(String(dv) + ' = □ %'), A_num(F(Math.round(dv * 100)), String(Math.round(dv * 100))), dv + ' × 100 = ' + Math.round(dv * 100) + '%');
+    return retry(rng, function () {
+      var expr, pctScaled, pl;
+      if (p.from === 'frac') {
+        var dens = [4, 5, 8, 10, 20, 25, 40, 50, 100, 125, 200, 250, 500, 250, 40, 20, 25];
+        var d = pick(rng, dens);
+        var mixed = rng() < 0.42;
+        var w = mixed ? ri(rng, 1, 2) : 0;
+        var n = ri(rng, 1, d - 1);
+        if (gcd(n, d) !== 1) return null;
+        expr = mixed ? (w + '_' + n + '/' + d) : (n + '/' + d);
+        var val10 = (w * d + n) * 1000 / d; // 백분율 × 10
+        if (Math.abs(val10 - Math.round(val10)) > 1e-6) return null;
+        pctScaled = Math.round(val10); pl = 1;
+        if (pctScaled <= 0 || pctScaled > 3000) return null;
+      } else {
+        var pool = [0.05, 0.12, 0.25, 0.4, 0.75, 0.9, 0.35, 1.2, 2.5, 0.64, 0.08, 1.5, 0.125, 0.035, 1.045, 0.375, 0.065, 0.82, 1.25, 0.06, 2.04, 0.45, 0.18, 0.33, 1.04, 0.875, 0.005, 0.015];
+        var dv = pick(rng, pool);
+        var v100 = dv * 100 * 100;
+        if (Math.abs(v100 - Math.round(v100)) > 1e-6) return null;
+        pctScaled = Math.round(v100); pl = 2;
+        var dvStr = numFromScaled(Math.round(dv * 1000), 3);
+        if (dvStr.indexOf('.') < 0) return null;
+        expr = dvStr;
+      }
+      var pctStr = numFromScaled(pctScaled, pl);
+      var wantVal = F(pctScaled, Math.pow(10, pl)); // 입력하는 수는 백분율 값 자체 (예: 155%)
+      var ans = M.A_custom(function (s) {
+        if (!/%$/.test(s)) return false;
+        var body = s.slice(0, -1).trim();
+        if (!/^\d+(?:\.\d+)?$/.test(body)) return false;
+        var f = M.parseNum(body); if (!f) return false;
+        return f.n * wantVal.d === wantVal.n * f.d;
+      }, pctStr + '%', '');
+      ans.ui = { kind: 'pct' };
+      var sol = expr.replace('_', ' ') + ' = ' + pctStr + '%';
+      return P(E(expr + ' = □'), ans, sol);
+    });
   };
-  G.percentTable = function (rng, p) { // 백분율 → 분수, 소수
-    var pct = pick(rng, [5, 12, 25, 40, 75, 90, 150, 264, 8, 64, 35, 120]);
-    var f = F(pct, 100), dec = M.fToDec(f) || String(pct / 100);
-    var html = tableHTML(['백분율', '분수', '소수'], [[pct + '%', '', '']], 'ratiotab') +
-      '<span class="qline"><span class="qtext">분수(기약분수)와 소수로</span></span>' + BL;
-    return P(html, A_series([f, M.parseNum(String(dec))], frac(f) + ', ' + dec, true, ''), pct + '% → ' + frac(f) + ', ' + dec);
+  G.percentTable = function (rng, p) { // 백분율 → 분수, 소수 — v3.8: 100% 초과·소수점 이하 백분율, 표 안 칸 입력
+    return retry(rng, function () {
+      var over = rng() < 0.45;
+      var tenths, tries = 0;
+      if (rng() < 0.5) { // 정수 백분율
+        var v = over ? ri(rng, 101, 300) : ri(rng, 5, 95);
+        tenths = v * 10;
+      } else { // 소수 한 자리 백분율 (12.5%, 35.2%, 37.5%)
+        var lo = over ? 1001 : 11, hi = over ? 3000 : 995;
+        do { tenths = ri(rng, lo, hi); } while (tenths % 10 === 0 && ++tries < 60);
+        if (tenths % 10 === 0) return null;
+      }
+      if (tenths <= 0 || tenths > 3000) return null;
+      var pctStr = numFromScaled(tenths, 1);
+      var f = F(tenths, 1000);
+      if (f.n > 999 || f.d > 999) return null; // 분자·분모가 세 자리 이하인 잠수네 수준만
+      var decStr = numFromScaled(tenths, 3);
+      if (decStr.indexOf('.') < 0) return null; // 100%·200%처럼 소수가 정수로 떨어지는 값은 피한다
+      var frCell = '<span class="qfr"><span class="blank ansblank"></span><i class="qfbar"></i><span class="blank ansblank"></span></span>';
+      var html = tableHTML(['백분율', '분수', '소수'], [[pctStr + ' %', frCell, BL]], 'ratiotab ptab');
+      var parts = [String(f.n), String(f.d), decStr];
+      var ans = M.A_custom(function (s) {
+        var ps = String(s).split(',').map(function (x) { return x.trim(); });
+        if (ps.length !== 3) return false;
+        if (!/^\d+$/.test(ps[0]) || !/^\d+$/.test(ps[1])) return false;
+        var den = +ps[1]; if (!den) return false;
+        var ff = F(+ps[0], den);
+        if (ff.n !== f.n || ff.d !== f.d) return false;
+        var dv = M.parseNum(ps[2]); if (!dv) return false;
+        return dv.n * f.d === f.n * dv.d;
+      }, parts.join(', '), '');
+      ans.ui = { kind: 'boxes', n: 3, max: [3, 3, 6], need: [0, 1, 2], join: 'comma' };
+      ans.parts = parts;
+      return P(html, ans, pctStr + '% → ' + f.n + '/' + f.d + ', ' + decStr);
+    });
   };
-  G.proportion = function (rng, p) { // 비례식에서 □
-    var a = ri(rng, 2, 9), b = ri(rng, 2, 9), k = ri(rng, 2, 6);
-    var c = a * k, d = b * k;
-    var t = ri(rng, 1, 2);
-    if (t === 1) return intP(E(a + ' : ' + b + ' = □ : ' + d), c, a + ' : ' + b + ' = ' + c + ' : ' + d);
-    return intP(E(a + ' : ' + b + ' = ' + c + ' : □'), d, a + ' : ' + b + ' = ' + c + ' : ' + d);
+  G.proportion = function (rng, p) { // 비례식에서 □ — v3.8: 네모가 등호 앞쪽(왼쪽 항)에도 골고루
+    return retry(rng, function () {
+      var a = ri(rng, 2, 12), b = ri(rng, 2, 12);
+      if (a === b || gcd(a, b) !== 1) return null;
+      var k = pick(rng, [2, 3, 4, 5, 6, 8, 10, 4, 5, 6, 12, 15, 20, 2, 3, 25]);
+      var c = a * k, d = b * k;
+      if (c > 300 || d > 300) return null;
+      var t = ri(rng, 1, 4), q, ans;
+      if (t === 1) { q = a + ' : ' + b + ' = □ : ' + d; ans = c; }
+      else if (t === 2) { q = a + ' : ' + b + ' = ' + c + ' : □'; ans = d; }
+      else if (t === 3) { q = '□ : ' + d + ' = ' + a + ' : ' + b; ans = c; }
+      else { q = c + ' : □ = ' + a + ' : ' + b; ans = d; }
+      return intP(E(q), ans, q.replace('□', String(ans)) + ' (외항의 곱 = 내항의 곱)');
+    });
   };
   G.propShare = function (rng, p) {
     var r = retry(rng, function () {

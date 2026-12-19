@@ -181,17 +181,16 @@
   }
   // v3.7: 답이 자연수일 수도 분수·대분수일 수도 있는 분수 연산 단계 — 처음에는 네모 1칸(fracflex),
   // 아이가 숫자판 위 '분수 / 대분수' 버튼으로 칸 형태를 직접 바꿔 입력한다 (힌트 방지).
+  // v3.8: 모든 학년의 '분수 답이 있는 연산 문제'로 확대 통일 — 구조상 분수 칸이 고정인 유형(fracs·boxes 등
+  //   이미 ui가 정해진 구슬 분수·크기가 같은 분수·통분·표 안 분수)만 예외다.
   var FLEX_GENS = { faddsame: 1, fmixed: 1, fmixedSimple: 1, faddunlike: 1, natdivfrac: 1, fdiv: 1 };
   function applyAnsUI(key, pr, spec) {
     if (!pr || !pr.ans) return;
     var a = pr.ans;
     if (a.ui) return;
     if (a.k !== 'num') return;
-    if (FLEX_GENS[key]) { a.ui = { kind: 'fracflex' }; return; }
-    if (key === 'fmul') {
-      var pat = spec && spec.pat;
-      if (pat === 'nat' || pat === 'natfirst' || pat === 'mixednat' || pat === 'mixednatfirst' || pat === 'mixedmixed') a.ui = { kind: 'fracflex' };
-    }
+    if (FLEX_GENS[key] || key === 'fmul') { a.ui = { kind: 'fracflex' }; return; }
+    if (a.f && a.f.d > 1 && /class="(?:fr|mx)"/.test(String(a.html || ''))) { a.ui = { kind: 'fracflex' }; return; }
   }
   function genWorksheet(key, seedStr, spec) {
     var gen = global.GENS3[key];

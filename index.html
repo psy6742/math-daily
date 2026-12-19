@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="일일 연산">
 <meta name="theme-color" content="#2B4067">
-<title>일일 연산 챌린지 v3.7 — 초등 1~6학년 10문제</title>
+<title>일일 연산 챌린지 v3.8 — 초등 1~6학년 10문제</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -60,6 +60,7 @@ button,.chip,.strow,.sbtn,.modebtn,.iconbtn,.kbtn,.kparent,.startbtn,.pickbtn,.v
 .ldiv .lbot{display:flex;align-items:flex-end}
 .ldiv .ld{display:flex;align-items:center;height:1.18em}
 .ldiv .vc{width:1.04em;text-align:center}
+.ldiv .vc.dot{width:.34em}
 .ldiv .lbrk{position:relative;display:block}
 .ldiv .lvd{display:flex;padding-left:.42em}
 .ldiv .lvd .vc{line-height:1.18em}
@@ -414,8 +415,10 @@ button.kli{width:100%;text-align:left;font-family:inherit;color:inherit;cursor:p
 .kprob-top .sp{flex:1}
 .kins{margin-top:6px;font-size:13px;font-weight:800;color:var(--orange-d);background:var(--orange-l);border:1px solid #F3CB9E;border-radius:10px;padding:5px 10px;line-height:1.3}
 .kprobwrap{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:4px 6px}
-.kprob{width:100%;text-align:center;font-size:44px;line-height:1.4;color:var(--ink)}
-.kprob .eq{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:.16em;row-gap:.12em}
+/* v3.8: 손으로 풀 문제는 위쪽에 두고 아래에 펜 풀이 공간을 넓게 남긴다(받아올림·빌려옴 적을 위쪽 여백 48px 포함) */
+.kprobwrap.topalign{align-items:flex-start;padding-top:48px}
+.kprob{width:100%;max-width:100%;text-align:center;font-size:44px;line-height:1.4;color:var(--ink)}
+.kprob .eq{display:inline-flex;align-items:center;flex-wrap:nowrap;justify-content:center;gap:.16em;row-gap:.12em}
 .kprob .qline{justify-content:center;font-size:.6em}
 .kprob .qtable{font-size:.42em;width:70%;margin:0 auto}
 .kprob .clock{width:190px;height:190px}
@@ -454,6 +457,22 @@ button.kli{width:100%;text-align:left;font-family:inherit;color:inherit;cursor:p
 .kprogressbar{height:7px;border-radius:99px;background:#EFE8D9;overflow:hidden;margin-top:4px}
 .kprogressbar i{display:block;height:100%;background:linear-gradient(90deg,#3E9B6E,#63B98E);border-radius:99px;transition:width .2s}
 .kpad{padding:12px;display:flex;flex-direction:column}
+/* v3.8: 추가 버튼(분수·대분수·소수점·%·×·⋯)이 있는 숫자패드는 모든 버튼의 세로 높이를 똑같이 맞춘다 */
+.kpadhint{flex:none;font-size:11px;color:var(--ink3);font-weight:700;text-align:center;margin-bottom:5px;line-height:1.3}
+.kpad-grid{flex:1;min-height:0;display:grid;grid-template-rows:repeat(var(--kr,5),minmax(0,1fr));gap:7px}
+.kpad-grid > .kextra{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;margin:0;min-height:0}
+.kpad-grid > .kextra button{height:auto;min-height:0;font-size:16px;padding:0 4px}
+.kpad-grid > .kextra.kfxtog{gap:7px}
+.kpad-grid > .kextra.kfxtog button{height:auto;font-size:14px;flex-direction:column;gap:2px;line-height:1.15}
+.kpad-grid > .kextra button small{display:block}
+.kpad-grid > .kclears{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;margin:0;min-height:0}
+.kpad-grid > .kclears button{height:auto;min-height:0}
+.kpad-grid > .kkeys{margin:0;min-height:0}
+.kpad-grid > .kkeys.k5{grid-row:span 5}
+.kpad-grid > .kkeys.k4{grid-row:span 4}
+.kpad-grid > .kkeys.ksym{grid-row:span 2}
+.kkeys.ksym{grid-template-rows:repeat(2,minmax(0,1fr))}
+.kpad-grid > .kextra,.kpad-grid > .kclears{grid-row:span 1}
 .kextra{display:flex;gap:6px;margin-bottom:7px;min-height:42px}
 .kextra button{flex:1;height:40px;border-radius:11px;border:1px solid var(--line2);background:#FCFAF4;font-size:17px;font-weight:800;color:var(--navy)}
 .kextra button:active{background:var(--orange-l)}
@@ -468,6 +487,11 @@ button.kli{width:100%;text-align:left;font-family:inherit;color:inherit;cursor:p
 .kclears.kdot button.dotkey{background:#EAF2FE;border-color:#C9DAF3;color:var(--navy);font-size:13px;gap:4px}
 .kclears.kdot button.dotkey small{font-size:11px;font-weight:800;color:var(--navy);opacity:.8}
 .kclears.kdot button.clearall{background:#FBEAE8;border-color:#F2C9C5;color:var(--red)}
+/* v3.8: % (퍼센트) 버튼 — 소수점 버튼과 전체 지우기 버튼 사이 */
+.kclears.kdot button.pctkey{background:#EAF2FE;border-color:#C9DAF3;color:var(--navy);font-size:13px;gap:4px}
+.kclears.kdot button.pctkey small{font-size:11px;font-weight:800;color:var(--navy);opacity:.8}
+.kpad-grid > .kclears button.dotkey,.kpad-grid > .kclears button.pctkey,.kpad-grid > .kclears button.clearall{font-size:13.5px}
+.kpad-grid > .kclears button small{font-size:11.5px;display:block;font-weight:800;opacity:.8}
 .kkeys{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,minmax(0,1fr));gap:7px;min-height:0}
 .kkeys.k5{grid-template-rows:repeat(5,minmax(0,1fr))}
 .kkeys.k4{grid-template-rows:repeat(4,minmax(0,1fr))}
@@ -936,6 +960,48 @@ button.calday:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
 .sheet .backdiv .blank.qblank{width:1.55em;height:1.28em}
 @media (max-width:1100px){
   .kprob .ldiv.hasrem{font-size:1.12em}
+}
+/* ================= v3.8 ================= */
+/* kpad-grid 규칙을 뒤에서 다시 받힌다 — 후반부의 .kclears.kdot button{height:38px} 등이 이기지 않도록 */
+.kpad-grid > .kextra button{height:auto;min-height:0}
+.kpad-grid > .kextra.kfxtog button{height:auto}
+.kpad-grid > .kclears.kdot button,.kpad-grid > .kclears button{height:auto;min-height:0}
+.kpad-grid > .kkeys.ksym{grid-row:span 2;grid-template-rows:repeat(2,minmax(0,1fr))}
+.kpad-grid > .kextra button.symok,.kpad-grid > .kkeys.ksym .symok{font-size:23px}
+.kprob .qtable.ratio4{font-size:.66em;width:96%}
+.kprob .qtable.ptab{font-size:.68em;width:84%}
+.kprob .qtable.roundtab{font-size:.68em;width:92%}
+.kprob .qtable .kblank{min-width:1.7em;height:1.22em;font-size:1em;padding:0 .12em;border-width:2.5px;border-radius:8px;margin:0}
+.kprob .qtable .qfr{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1}
+.kprob .qtable .qfr .kblank{min-width:1.5em;width:1.5em}
+.kprob .qtable .qfr .qfbar{display:block;width:100%;min-width:1.6em;height:2px;background:currentColor;margin:.08em 0}
+.kprob .qtable td{white-space:nowrap}
+.sheet .qtable .qfr{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1}
+.sheet .qtable .qfr .blank{min-width:1.4em}
+.sheet .qtable .qfr .qfbar{display:block;min-width:1.5em;height:1.5px;background:currentColor;margin:.1em 0}
+/* 나눗셈을 곱셈으로(나눗셈 → 곱셈식) 입력 칸: □ × □/□ */
+.kmulfrac{display:inline-flex;align-items:center;gap:.14em;vertical-align:middle}
+.kmulfrac .op{display:inline-block;vertical-align:middle;margin:0 .08em;font-weight:700}
+.kmulfrac .kfcell{font-size:.86em;min-width:1.4em;height:1.12em}
+.kmulfrac .kfcell.kfw{min-width:1.7em}
+.kmulfrac .kfbar{min-width:1.9em}
+.kmulfrac .kfcell.sel{border-style:solid;border-color:var(--orange);background:#FFF3E2;box-shadow:0 0 0 3px rgba(233,137,59,.22)}
+.backdiv .bdwrap{position:relative;display:inline-flex;flex-direction:column;align-items:stretch;padding-bottom:.16em}
+.backdiv .bdrow{display:inline-flex;align-items:flex-end;justify-content:flex-start;gap:.5em;padding:0 .06em 0 .46em}
+.backdiv .bdn{display:inline-block;min-width:1.45em;text-align:center;font-weight:700;font-size:1em;line-height:1.12;font-variant-numeric:tabular-nums}
+.backdiv .bdbrk{position:absolute;left:0;bottom:0;display:block;overflow:visible;pointer-events:none}
+.backdiv .bdbrk path{fill:none}
+@media (max-width:1100px){
+  .kprob .qtable.ratio4{font-size:.66em}
+  .kprob .qtable.ptab{font-size:.66em}
+  .kprob .qtable.roundtab{font-size:.66em}
+}
+@media (max-height:760px){
+  .kprobwrap.topalign{padding-top:40px}
+  .kpad-grid{gap:6px}
+  .kpad-grid > .kkeys{gap:6px}
+  .kpad-grid > .kextra{gap:6px}
+  .kpad-grid > .kclears{gap:6px}
 }
 </style>
 <style id="printPageStyle"></style>

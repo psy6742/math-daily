@@ -583,22 +583,30 @@
       return P(html2, ans2, s + ' ÷ ' + a + ' = ' + b + ' → ' + a + ' × ' + b + ' = ' + s + ', ' + b + ' × ' + a + ' = ' + s);
     });
   };
-  // 나눗셈을 곱셈으로 나타내기 (식 자체를 답으로)
+  // 나눗셈을 곱셈으로 나타내기 (식 자체를 답으로) — v3.8: 두·세 자리 수까지 포함, 숫자패드 × 기호 + 분수 □/□ 입력
   G.divtomul = function (rng, p) {
-    var t = ri(rng, 1, 3);
-    var a, b;
-    if (t === 1) { b = ri(rng, 2, 9); a = b * ri(rng, 2, 9); }        // 자연수÷자연수(약수)
-    else if (t === 2) { b = ri(rng, 2, 9); a = ri(rng, 2, 9); }         // 임의의 자연수
-    else { b = ri(rng, 2, 12); a = ri(rng, 2, 12); }
-    var ansStr = a + ' × 1/' + b;
-    var check = function (s) {
-      var m = String(s).replace(/\s+/g, '').match(/^(\d+)×(?:1\/(\d+)|(\d+)\/(\d+))$/);
-      if (!m) return false;
-      if (+m[1] !== a) return false;
-      if (m[2]) return +m[2] === b;
-      return (+m[3] / +m[4]) === 1 / b;
-    };
-    return P(E(a + ' ÷ ' + b + ' = □'), A_custom(check, ansStr, ''), a + ' ÷ ' + b + ' = ' + ansStr, 'expr');
+    return retry(rng, function () {
+      var b, a;
+      var tb = rng();
+      if (tb < 0.6) b = ri(rng, 2, 9); else if (tb < 0.92) b = ri(rng, 11, 49); else b = ri(rng, 51, 99);
+      var ta = rng();
+      if (ta < 0.22) a = ri(rng, 2, 9);
+      else if (ta < 0.72) a = ri(rng, 11, 99);
+      else a = ri(rng, 101, 199);
+      if (a === b) return null;
+      if (a * 10 > 1999) return null;
+      var ansStr = a + ' × 1/' + b;
+      var check = function (s) {
+        var m = String(s).replace(/\s+/g, '').match(/^(\d+)×(?:1\/(\d+)|(\d+)\/(\d+))$/);
+        if (!m) return false;
+        if (+m[1] !== a) return false;
+        if (m[2]) return +m[2] === b;
+        return (+m[3]) * b === (+m[4]);
+      };
+      var ansObj = A_custom(check, ansStr, '');
+      ansObj.ui = { kind: 'mulfrac' };
+      return P(E(a + ' ÷ ' + b + ' = □'), ansObj, a + ' ÷ ' + b + ' = ' + ansStr, 'expr');
+    });
   };
 
   global.GENS3 = G;

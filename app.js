@@ -28,7 +28,7 @@
   // ---------- 저장 ----------
   var STORE_KEY = 'mathDaily.v3';
   function defaultState() {
-    return { mode: null, modeAuto: true, ci: 0, code: '', view: 'worksheet', records: {}, daily: null, history: {}, pin: '', recent: [] };
+    return { mode: null, modeAuto: true, ci: 0, code: '', view: 'worksheet', records: {}, daily: null, history: {}, pin: '', recent: [], clearedAt: 0 };
   }
   // v3.6: 아이패드 첫 진입 — 화면 폭(window.innerWidth)은 PWA 첫 프레임·세로 상태에서 잠깐 작게(820 등) 보고될 수 있다.
   // 기기 자체의 큰 화면(가로/세로 상관없이 가장 긴 변 ≥ 900)으로 기기를 판별해 모드를 정한다.
@@ -344,7 +344,9 @@
       '</div>' +
       '<div class="set-block"><h4>🎒 오늘의 도전</h4><p>아이의 오늘 도전 기록(차수·결과)을 처음부터 다시 시작하게 해요. 단계별 최고 기록은 그대로 남아요.</p>' +
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.7 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 백업으로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
+      '<div class="set-block"><h4>🗑️ 전체 기록 초기화</h4><p>연산 달력·단계별 최고 기록·오늘의 도전을 테스트 기록까지 통째로 비워요. 되돌릴 수 없어요.</p>' +
+      '<div class="set-row"><button class="sbtn red" id="btnResetAll">전체 기록 초기화</button></div></div>' +
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.8 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 백업으로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
       '</div>'
     );
     var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
@@ -360,10 +362,24 @@
       S.daily = null; save(); syncTouch(); closeModal(); showToast('오늘의 도전을 초기화했어요'); if (S.mode === 'kid') { stopKidTimer(); kid.phase = 'ready'; render(); }
     });
     $('#btnGoKid').addEventListener('click', function () { closeModal(); enterKidMode(); });
+    $('#btnResetAll').addEventListener('click', function () {
+      if (!window.confirm('연산 달력·단계별 최고 기록·오늘의 도전 기록을 모두 지울까요? 되돌릴 수 없어요.')) return;
+      clearAllRecords();
+    });
     bindSyncSettings();
   }
+  // v3.8: 전체 기록 초기화 — history·records·daily 등을 통째로 비우고, 동기화 중이면 clearedAt을 올려 초기화 상태가 백업에도 반영되게 한다
+  function clearAllRecords() {
+    S.history = {}; S.records = {}; S.daily = null; S.recent = []; S.clearedAt = Date.now();
+    save();
+    stopKidTimer(); kid.phase = 'ready'; kid.res = null; kid.problems = []; kid.entries = []; kid.done = [];
+    kid.editing = false; kid.returnTo = null; kid.paused = false; kid.pausedElapsed = 0; kid.pen = false; kid.penErase = false;
+    closeModal(); showToast('전체 기록을 초기화했어요');
+    if (S.mode === 'kid') render(); else renderParent();
+    if (syncReady()) { if (syncTimer) { clearTimeout(syncTimer); syncTimer = 0; } syncFull(true); }
+  }
   function exportData() {
-    var payload = { app: 'math-daily', version: 36, exportedAt: new Date().toISOString(), data: S };
+    var payload = { app: 'math-daily', version: 38, exportedAt: new Date().toISOString(), data: S };
     try {
       var blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
       var url = URL.createObjectURL(blob);
@@ -387,6 +403,7 @@
     if (!ns.records || typeof ns.records !== 'object') ns.records = {};
     if (!ns.history || typeof ns.history !== 'object') ns.history = {};
     if (!Array.isArray(ns.recent)) ns.recent = [];
+    if (typeof ns.clearedAt !== 'number' || !isFinite(ns.clearedAt)) ns.clearedAt = 0;
     if (ns.mode !== 'parent' && ns.mode !== 'kid') ns.mode = S.mode;
     // 다른 기기 백업 파일을 불러와도 이 기기의 화면 모드(폰=보호자·아이패드=아이)는 그대로 둔다
     ns.mode = S.mode; ns.modeAuto = S.modeAuto;
@@ -401,7 +418,7 @@
   //  아이 모드
   // =========================================================
   var kid = {
-    phase: 'ready', cur: 0, problems: [], entries: [], timerStart: 0, timerId: null, pen: false,
+    phase: 'ready', cur: 0, problems: [], entries: [], timerStart: 0, timerId: null, pen: false, penErase: false,
     grid: null, gridSel: -1, clock: null, clockTouched: false, clockAnswers: [], clockDrafts: [], res: null,
     done: [], editing: false, returnTo: null, paused: false, pausedElapsed: 0
   };
@@ -519,7 +536,7 @@
     var seed = S.daily.date + '|' + S.ci + '|' + S.daily.attempt;
     kid.problems = MD.genWorksheet(st.gen, seed, st.p);
     kid.entries = kid.problems.map(initEntry);
-    kid.cur = 0; kid.phase = 'solve'; kid.pen = false; kid.res = null; kid.clockTouched = false;
+    kid.cur = 0; kid.phase = 'solve'; kid.pen = false; kid.penErase = false; kid.res = null; kid.clockTouched = false;
     kid.done = []; for (var di = 0; di < 10; di++) kid.done.push(false);
     kid.editing = false; kid.returnTo = null; kid.paused = false; kid.pausedElapsed = 0;
     kid.clockAnswers = []; kid.clockDrafts = [];
@@ -552,6 +569,7 @@
     if (ans.ui && ans.ui.kind === 'fracs') return 'fracs';
     if (ans.ui && ans.ui.kind === 'vdiv') return 'vdiv';
     if (ans.ui && ans.ui.kind === 'fracflex') return 'fracflex';
+    if (ans.ui && ans.ui.kind === 'mulfrac') return 'mulfrac'; // v3.8: 나눗셈을 곱셈으로 (□ × □/□)
     if (ans.ui && ans.ui.kind === 'frac') return 'frac';
     if (ans.ui && ans.ui.kind === 'mixed') return 'mixed';
     if (ans.k === 'unit') return 'unit';
@@ -563,14 +581,22 @@
     }
     return 'text';
   }
+  function isPctP(p) { return !!(p && p.ans && p.ans.ui && p.ans.ui.kind === 'pct'); } // v3.8: % 버튼 필수 입력
   function isMixedEntry(e) { return e.ui === 'mixed' || (e.ui === 'fracflex' && e.mode === 'mixed'); }
   // v3.6: 분수 입력 순서 — 대분수: 자연수 → 분모 → 분자 / 진분수·가분수: 분모 → 분자
   function fracFieldOrder(e) { return isMixedEntry(e) ? ['w', 'd', 'n'] : ['d', 'n']; }
   // v3.7: 나눗셈 세로셈 — 피제수 첫 숫자 위 칸에서 첫 커서(5칸 중 5-nV번째)
+  // v3.8: 답의 자릿수가 피제수보다 길 때(예: 33 ÷ 4 = 8.25, 99 ÷ 8 = 12.375)도 5칸 안에 다 들어가도록 자리를 더 확보한다
   function vdivStartSel(p) {
     var m = String((p && p.html) || '').match(/class="ldiv" data-nv="(\d+)"/);
     var nv = m ? +m[1] : 1;
-    return Math.max(0, 5 - (nv || 1));
+    var ans = (p && p.ans) || {}, qf = (ans.k === 'rem') ? ans.q : ans.f;
+    var qd = 1;
+    if (qf) {
+      if (qf.d === 1) qd = String(qf.n).length;
+      else { var s = String(qf.n / qf.d); qd = s.replace('.', '').length; }
+    }
+    return Math.max(0, 5 - Math.max(nv, Math.min(qd, 5)));
   }
   function initEntry(p) {
     var kind = uiOf(p), ans = (p && p.ans) || {}, ui = ans.ui || {};
@@ -581,6 +607,7 @@
     if (kind === 'frac') return { ui: 'frac', w: '', n: '', d: '', sel: 'd' };
     if (kind === 'mixed') return { ui: 'mixed', w: '', n: '', d: '', sel: 'w' };
     if (kind === 'fracflex') return { ui: 'fracflex', mode: 'one', val: '', w: '', n: '', d: '', sel: 'd' };
+    if (kind === 'mulfrac') return { ui: 'mulfrac', stage: 'w', w: '', n: '', d: '', sel: 'w' }; // v3.8: □ × □/□
     if (kind === 'fracs') {
       var cnt = (ui.n != null) ? ui.n : (ans.parts ? ans.parts.length : 2);
       var items = []; for (var i = 0; i < cnt; i++) items.push({ n: '', d: '' });
@@ -668,6 +695,13 @@
       var k = 0;
       return html.replace(/<span class="fracslot"><\/span>/g, function () { return fracsSlotHTML(e, k++); });
     }
+    if (e.ui === 'mulfrac') {
+      if (e.stage === 'w') return replaceNthBlank(html, 0, '<span class="blank kblank' + (e.w ? '' : ' empty') + '" id="kBlank">' + esc(e.w) + '</span>');
+      var wb = '<button type="button" class="kfcell kfw' + (e.sel === 'w' ? ' sel' : '') + (e.w ? '' : ' empty') + '" data-mf="w">' + esc(e.w) + '</button>';
+      var nb = '<button type="button" class="kfcell' + (e.sel === 'n' ? ' sel' : '') + (e.n ? '' : ' empty') + '" data-mf="n">' + esc(e.n) + '</button>';
+      var db = '<button type="button" class="kfcell' + (e.sel === 'd' ? ' sel' : '') + (e.d ? '' : ' empty') + '" data-mf="d">' + esc(e.d) + '</button>';
+      return replaceNthBlank(html, 0, '<span class="kmulfrac" id="kMulFrac">' + wb + '<span class="op">×</span><span class="kfracf">' + nb + '<i class="kfbar"></i>' + db + '</span></span>');
+    }
     if (e.ui === 'vgrid') return replaceNthBlank(html, 0, vgridHTML(e));
     if (e.ui === 'vdiv') {
       // v3.7: 나머지(⋯)와 나머지 입력 칸을 몫 칸 줄(.lq) 오른쪽 옆에 나란히 둔다
@@ -731,6 +765,10 @@
       return (e.n || '') + '/' + (e.d || '');
     }
     if (e.ui === 'fracs') return e.items.map(function (it) { return (it.n || '') + '/' + (it.d || ''); }).join(', ');
+    if (e.ui === 'mulfrac') {
+      if (e.stage === 'w') return e.w || '';
+      return e.w + ' × ' + (e.n || '') + '/' + (e.d || '');
+    }
     if (e.ui === 'vdiv') {
       var q = e.q.join(''), r = e.r.join('');
       return e.rem ? (q + ' ⋯ ' + r) : q;
@@ -761,6 +799,10 @@
       return (e.w ? e.w + ' ' : '') + (e.n || '') + '/' + (e.d || '');
     }
     if (e.ui === 'fracs') return e.items.map(function (it) { return (it.n || '-') + '/' + (it.d || '-'); }).join(', ');
+    if (e.ui === 'mulfrac') {
+      if (e.stage === 'w') return e.w || '';
+      return e.w + ' × ' + ((e.n || e.d) ? ((e.n || '?') + '/' + (e.d || '?')) : '');
+    }
     if (e.ui === 'vdiv') {
       var q = e.q.join(''), r = e.r.join('');
       var qf = ans.k === 'rem' ? numDigitsFormat(q, ans.q) : numDigitsFormat(q, ans.f);
@@ -786,6 +828,7 @@
       return [(!e.w && !e.n && !e.d) ? '—' : ((e.w ? e.w + ' ' : '') + (e.n || '?') + '/' + (e.d || '?'))];
     }
     if (e.ui === 'fracs') return e.items.map(function (it) { return (it.n || it.d) ? ((it.n || '?') + '/' + (it.d || '?')) : '—'; });
+    if (e.ui === 'mulfrac') return [entryDisplay(p, e) || '—'];
     if (e.ui === 'vdiv') return [entryDisplay(p, e) || '—'];
     if (e.ui === 'vgrid') return [entryDisplay(p, e) || '—'];
     return [e.val || '—'];
@@ -803,6 +846,7 @@
       return (e.n !== '' && e.d !== '') || (e.w !== '' && e.n === '' && e.d === ''); // 대분수: 자연수 자리는 비워도, 자연수만 써도 통과
     }
     if (e.ui === 'fracs') return e.items.every(function (it) { return it.n !== '' && it.d !== ''; });
+    if (e.ui === 'mulfrac') return e.stage === 'frac' && !!e.w && e.n !== '' && e.d !== '';
     if (e.ui === 'vdiv') return !!e.q.join('') && (!e.rem || !!e.r.join(''));
     if (e.ui === 'vgrid') return !!e.cells.join('');
     return (e.val || '').trim() !== '';
@@ -820,6 +864,10 @@
       if (!cells) return false;
       return numDigitsMatch(cells, ans.f);
     }
+    if (e.ui === 'mulfrac') {
+      if (e.stage !== 'frac' || !e.w || !e.n || !e.d) return false;
+      return MD.checkAnswer(ans, e.w + ' × ' + e.n + '/' + e.d);
+    }
     return MD.checkAnswer(ans, entryRaw(p, e));
   }
   function clearEntry(e) {
@@ -827,6 +875,7 @@
     else if (e.ui === 'frac' || e.ui === 'mixed') { e.w = ''; e.n = ''; e.d = ''; e.sel = e.ui === 'mixed' ? 'w' : 'd'; }
     else if (e.ui === 'fracflex') { e.val = ''; e.w = ''; e.n = ''; e.d = ''; if (e.mode === 'mixed') e.sel = 'w'; else e.sel = 'd'; }
     else if (e.ui === 'fracs') { e.items.forEach(function (it) { it.n = ''; it.d = ''; }); e.sel = 0; e.part = 'n'; }
+    else if (e.ui === 'mulfrac') { e.stage = 'w'; e.w = ''; e.n = ''; e.d = ''; e.sel = 'w'; }
     else if (e.ui === 'vgrid') { e.cells = ['', '', '', '', '']; e.sel = e.dir > 0 ? 0 : 4; }
     else if (e.ui === 'vdiv') { e.q = ['', '', '', '', '']; e.r = ['', '', '', '', '']; e.part = 'q'; e.sel = 0; }
     else e.val = '';
@@ -851,6 +900,16 @@
       if (c) { it[e.part] = c.slice(0, -1); return; }
       if (e.part === 'd') { e.part = 'n'; var c2 = it.n || ''; if (c2) { it.n = c2.slice(0, -1); return; } }
       if (e.sel > 0) { e.sel--; e.part = 'd'; var pr = e.items[e.sel].d || ''; if (pr) e.items[e.sel].d = pr.slice(0, -1); }
+      return;
+    }
+    if (e.ui === 'mulfrac') {
+      if (e.stage !== 'frac') { e.w = (e.w || '').slice(0, -1); return; }
+      var mc = e[e.sel] || '';
+      if (mc) { e[e.sel] = mc.slice(0, -1); return; }
+      if (e.sel === 'n') { var dc = e.d || ''; if (dc) { e.d = dc.slice(0, -1); e.sel = 'd'; return; } }
+      if (e.sel === 'w') { if (e.w) e.w = e.w.slice(0, -1); return; }
+      // 분모가 비면 자연수 칸으로 돌아간다
+      e.stage = 'w'; e.sel = 'w';
       return;
     }
     if (e.ui === 'vgrid') {
@@ -891,6 +950,18 @@
         var v = e.items[i][fp] || '';
         b.textContent = v; b.classList.toggle('sel', e.sel === i && e.part === fp); b.classList.toggle('empty', !v);
       });
+    } else if (e.ui === 'mulfrac') {
+      if (e.stage === 'w') {
+        var mfB = document.getElementById('kBlank');
+        if (!mfB) { renderKidSolve(); return; } // □ → □ × □/□ 로 막 바뀐 경우: 화면 다시 그리기
+        mfB.textContent = e.w || ''; mfB.classList.toggle('empty', !e.w);
+      } else {
+        if (!document.getElementById('kMulFrac')) { renderKidSolve(); return; }
+        $$('#kMulFrac [data-mf]').forEach(function (b) {
+          var k = b.getAttribute('data-mf'); var v = e[k] || '';
+          b.textContent = v; b.classList.toggle('sel', k === e.sel); b.classList.toggle('empty', !v);
+        });
+      }
     } else if (e.ui === 'vgrid') {
       var g = document.getElementById('vGrid');
       if (g) $$('[data-vcell]', g).forEach(function (b, idx) { b.textContent = e.cells[idx] || ''; b.classList.toggle('sel', idx === e.sel); b.classList.toggle('filled', !!e.cells[idx]); });
@@ -915,6 +986,7 @@
     for (var i = 0; i < probs.length; i++) {
       var pp = probs[i]; if (!pp) continue;
       var ans = pp.ans || {}, u = uiOf(pp);
+      if (isPctP(pp)) return true; // v3.8: % 입력 차시는 . 소수점·% 버튼 줄을 둔다
       if (u === 'text') { if (MD.extraKeys(ans).indexOf('.') >= 0) return true; }
       else if (u === 'boxes' || u === 'vgrid' || u === 'vdiv') {
         if (String(ans.html == null ? '' : ans.html).indexOf('.') >= 0) return true;
@@ -923,20 +995,27 @@
     }
     return false;
   }
+  function stepNeedsPct(st, p) {
+    var probs = (kid.problems && kid.problems.length) ? kid.problems : (p ? [p] : []);
+    for (var i = 0; i < probs.length; i++) if (isPctP(probs[i])) return true;
+    return false;
+  }
   function extraKeysFor(p, st) {
     if (uiOf(p) !== 'text') return [];
+    if (isPctP(p)) return [];
     return MD.extraKeys((p && p.ans) || {}).filter(function (k) { return k !== '.' && k !== ' '; });
   }
+  // v3.8: 숫자패드 반환 { html, even } — 추가 버튼(분수·대분수·. 소수점·%·×·⋯ 등)이 있는 패드는
+  // kpad-grid(모든 행 1fr)로 묶어 모든 버튼의 세로 높이를 똑같이 맞춘다.
   function padHTMLFor(st, p, e) {
     var ans = (p && p.ans) || {};
-    var out = '';
     if (e.ui === 'sym') {
-      out += '<div class="kextra"><span class="ph">알맞은 기호를 고르세요</span></div>';
-      out += '<div class="kclears"><button type="button" data-key="clear">지우기</button></div>';
-      out += '<div class="kkeys ksym">' +
+      var symHtml = '<div class="kpadhint">알맞은 기호를 고르세요</div><div class="kpad-grid" style="--kr:3">' +
+        '<div class="kclears"><button type="button" data-key="clear">지우기</button></div>' +
+        '<div class="kkeys ksym">' +
         '<button type="button" data-key="<">＜</button><button type="button" data-key=">">＞</button><button type="button" data-key="=">＝</button>' +
-        '<button type="button" class="ok symok" data-key="ok">확인 ↵</button></div>';
-      return out;
+        '<button type="button" class="ok symok" data-key="ok">확인 ↵</button></div></div>';
+      return { html: symHtml, even: 3 };
     }
     var keysBase = function (withClear) {
       var k = withClear ? '<button type="button" class="clearall" data-key="clear">전체 지우기</button>' : '';
@@ -949,32 +1028,52 @@
       var fx = '<div class="kextra kfxtog" id="kFxTog">' +
         '<button type="button" data-fx="frac"' + (e.mode === 'frac' ? ' class="on"' : '') + '>분수 <small>□/□</small></button>' +
         '<button type="button" data-fx="mixed"' + (e.mode === 'mixed' ? ' class="on"' : '') + '>대분수 <small>□ □/□</small></button></div>';
-      return fx + '<div class="kkeys k5">' + keysBase(true) + '</div>';
+      return { html: '<div class="kpad-grid" style="--kr:6">' + fx + '<div class="kkeys k5">' + keysBase(true) + '</div></div>', even: 1 };
     }
-    var dot = (e.ui === 'text' || e.ui === 'boxes' || e.ui === 'vgrid' || e.ui === 'vdiv') && stepNeedsDot(st, p);
+    if (e.ui === 'mulfrac') {
+      // v3.8: 나눗셈을 곱셈으로 — × 기호 버튼과 분수 □/□ 버튼을 함께 제공
+      var mfEx = '<div class="kextra kmfex" id="kExtra">' +
+        '<button type="button" data-x="mf:mul" class="mfkey">×</button>' +
+        '<button type="button" data-x="mf:frac" class="mfkey">분수 <small>□/□</small></button></div>';
+      return { html: '<div class="kpad-grid" style="--kr:6">' + mfEx + '<div class="kkeys k5">' + keysBase(true) + '</div></div>', even: 1 };
+    }
+    var pct = (e.ui === 'text' && stepNeedsPct(st, p));
+    var dot = (e.ui === 'text' || e.ui === 'boxes' || e.ui === 'vgrid' || e.ui === 'vdiv') && (stepNeedsDot(st, p) || pct);
     var extraHTML = '';
+    var extraBtns = false;
     if (e.ui === 'unit') {
       extraHTML = e.units.map(function (u) { return '<button type="button" data-x="u:' + esc(u) + '">' + esc(u) + '</button>'; }).join('');
+      extraBtns = true;
     } else if (e.ui === 'text') {
       var extra = extraKeysFor(p, st);
-      if (extra.length) extraHTML = extra.map(function (k) {
-        if (k === '⋯') return '<button type="button" class="remkey" data-x="⋯">⋯ <small>(나머지)</small></button>';
-        return '<button type="button" data-x="' + esc(k) + '">' + esc(k) + '</button>';
-      }).join('');
-    } else {
-      var msgs = { boxes: '빈칸을 눌러 차례로 숫자를 쓰세요', frac: '분모·분자 칸에 숫자만', mixed: '자연수·분모·분자 칸에 숫자만', fracs: '각 분수의 위·아래 칸에 숫자만', vgrid: '칸을 눌러 자리를 고르고 숫자 입력', vdiv: '몫 칸(과 ⋯ 나머지 칸)에 숫자 입력' };
-      extraHTML = '<span class="ph">' + (msgs[e.ui] || '') + '</span>';
+      if (extra.length) {
+        extraHTML = extra.map(function (k) {
+          if (k === '⋯') return '<button type="button" class="remkey" data-x="⋯">⋯ <small>(나머지)</small></button>';
+          return '<button type="button" data-x="' + esc(k) + '">' + esc(k) + '</button>';
+        }).join('');
+        extraBtns = true;
+      }
     }
+    var msgs = { boxes: '빈칸을 눌러 차례로 숫자를 쓰세요', frac: '분모·분자 칸에 숫자만', mixed: '자연수·분모·분자 칸에 숫자만', fracs: '각 분수의 위·아래 칸에 숫자만', vgrid: '칸을 눌러 자리를 고르고 숫자 입력', vdiv: '몫 칸(과 ⋯ 나머지 칸)에 숫자 입력' };
+    var msg = (e.ui !== 'text' && e.ui !== 'unit') ? (msgs[e.ui] || '') : '';
+    var even = extraBtns || dot || pct;
     var extraRow = extraHTML ? '<div class="kextra" id="kExtra">' + extraHTML + '</div>' : '';
     var dotRow = '';
-    var keys = '';
     if (dot) {
-      dotRow = '<div class="kclears kdot" id="kDotClear"><button type="button" class="dotkey" data-key=".">. <small>소수점</small></button><button type="button" class="clearall" data-key="clear">전체 지우기</button></div>';
-    } else {
-      keys += '<button type="button" class="clearall" data-key="clear">전체 지우기</button>';
+      var pctBtn = pct ? '<button type="button" class="pctkey" data-key="%">% <small>퍼센트</small></button>' : '';
+      dotRow = '<div class="kclears kdot" id="kDotClear">' + (dot ? '<button type="button" class="dotkey" data-key=".">. <small>소수점</small></button>' : '') + pctBtn + '<button type="button" class="clearall" data-key="clear">전체 지우기</button></div>';
     }
-    keys += keysBase(false);
-    return extraRow + dotRow + '<div class="kkeys ' + (dot ? 'k4' : 'k5') + '">' + keys + '</div>';
+    if (even) {
+      var rows = 0, gridHTML = '';
+      if (extraRow) { gridHTML += extraRow; rows += 1; }
+      if (dotRow) { gridHTML += dotRow; rows += 1; }
+      if (dot) { gridHTML += '<div class="kkeys k4">' + keysBase(false) + '</div>'; rows += 4; }
+      else { gridHTML += '<div class="kkeys k5">' + keysBase(true) + '</div>'; rows += 5; }
+      return { html: (msg ? '<div class="kpadhint">' + msg + '</div>' : '') + '<div class="kpad-grid" style="--kr:' + rows + '">' + gridHTML + '</div>', even: rows };
+    }
+    var plain = '<div class="kextra" id="kExtra">' + (extraHTML || '<span class="ph">' + (msg || '숫자만 입력하세요') + '</span>') + '</div>';
+    plain += '<div class="kkeys k5">' + keysBase(true) + '</div>';
+    return { html: plain, even: 0 };
   }
 
   // ---------- 아이 모드 문제 화면 ----------
@@ -1053,7 +1152,55 @@
       '<div class="kprob-top" style="display:none"></div>';
   }
   function kidActionsHTML() {
-    return '<div class="kactions"><button class="kbtn' + (kid.pen ? ' on' : '') + '" id="btnPen">✏️ 펜 메모' + (kid.pen ? ' 켜짐' : '') + '</button><button class="kbtn" id="btnPenClear"' + (kid.pen ? '' : ' hidden') + '>🧽 지우기</button><span class="sp"></span><button class="kbtn" id="btnRestart">↻ 이번 도전 처음부터</button></div>';
+    // v3.8: 펜 모드 — 부분 지우개(지우기)와 전체 지우기 두 버튼으로 분리
+    return '<div class="kactions"><button class="kbtn' + (kid.pen ? ' on' : '') + '" id="btnPen">✏️ 펜 메모' + (kid.pen ? ' 켜짐' : '') + '</button>' +
+      '<button class="kbtn' + (kid.penErase ? ' on' : '') + '" id="btnPenErase"' + (kid.pen ? '' : ' hidden') + '>🧽 지우기' + (kid.penErase ? ' 켜짐' : '') + '</button>' +
+      '<button class="kbtn" id="btnPenClear"' + (kid.pen ? '' : ' hidden') + '>🧹 전체 지우기</button>' +
+      '<span class="sp"></span><button class="kbtn" id="btnRestart">↻ 이번 도전 처음부터</button></div>';
+  }
+  // v3.8: 펜이 필요한 문제(손으로 풀어야 하는 2학년~ 사칙연산·세로셈·분수/소수 계산·혼합계산·공약수/공배수·비와 비율 등)는
+  // 문제를 위쪽에 두어 아래에 펜 풀이 공간을 넓게 남긴다. 펜이 전혀 필요 없는 유형(가르기·모으기, 시계, < > =, 10×10칸, 구구단, 1학년 한 자릿수 암산)은 가운데 유지.
+  function needsPenTop(st, p, e) {
+    if (!p) return false;
+    if (e && e.ui === 'sym') return false;
+    var gen = st.gen;
+    if (gen === 'split' || gen === 'splitAll' || gen === 'compare' || gen === 'gugudan' || gen === 'guguBox' || gen === 'clock' || gen === 'grid100') return false;
+    if (p.ans && p.ans.k === 'sym') return false;
+    if (st.grade === 1) { // 1학년 한 자릿수 암산(받아올림 있는 몇+몇, 세로셈 포함)은 가운데 유지
+      if (gen === 'three' || gen === 'ten' || gen === 'boxVal') return false;
+      if (gen === 'addsub') {
+        var sp = st.p || {};
+        var aMax = (sp.a && sp.a[1]) || 9, bMax = (sp.b && sp.b[1]) || 9;
+        if (aMax <= 9 && bMax <= 9) return false;
+      }
+    }
+    return true;
+  }
+  // v3.8: 문제 영역 가로 넘침 방지 — 내용 폭을 재서 문제 영역보다 넓으면 글자/칸 크기를 자동으로 줄인다
+  function fitProbWidth() {
+    var wrap = document.getElementById('kProbWrap'), prob = document.getElementById('kProb');
+    if (!wrap || !prob) return;
+    prob.style.fontSize = '';
+    var cs = getComputedStyle(wrap);
+    var avail = wrap.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 2;
+    if (avail <= 20) return;
+    var cur = parseFloat(getComputedStyle(prob).fontSize) || 44;
+    for (var i = 0; i < 12; i++) {
+      var kids = prob.children; if (!kids.length) break;
+      var minL = 1e9, maxR = -1e9;
+      for (var k = 0; k < kids.length; k++) {
+        var r = kids[k].getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        if (r.left < minL) minL = r.left;
+        if (r.right > maxR) maxR = r.right;
+      }
+      if (maxR < minL) break;
+      var w = maxR - minL;
+      if (w <= avail + 0.5) break;
+      var next = Math.max(12, Math.floor(cur * avail / w * 0.98 * 10) / 10);
+      if (next >= cur) break;
+      cur = next; prob.style.fontSize = cur + 'px';
+    }
   }
   function renderKidSolve() {
     var st = stepByCi(S.ci), p = kid.problems[kid.cur], e = kid.entries[kid.cur];
@@ -1064,7 +1211,9 @@
     var isArrow = /class="arrowfig"/.test(String(p.html));
     var isUnitSum = /class="uvert"|class="hunitsum"|class="lunitsum"/.test(String(p.html));
     var lenCls = isArrow ? '' : (isUnitSum && plainLen > 24 ? ' kprob-md' : (plainLen > 46 ? ' kprob-sm' : (plainLen > 24 ? ' kprob-md' : '')));
+    var topPad = needsPenTop(st, p, e);
     var center = '<div class="kprob kprob-' + kind + lenCls + '" id="kProb">' + problemHTMLForEntry(p, e) + '</div>';
+    var pad = padHTMLFor(st, p, e);
     $('#screenKid').innerHTML = kidHeaderHTML() +
       '<div class="kbody">' +
       '<aside class="kpanel kprog"><h4>문제 진행 <em>' + kidDoneCount() + ' / 10 풀었어</em></h4><div class="klist">' + kidProgressListHTML() + '</div>' +
@@ -1072,14 +1221,16 @@
       '<main class="kpanel kmain">' +
       '<div class="kprob-top"><span class="no">' + (kid.cur + 1) + '번</span><span>' + st.grade + '학년 · ' + esc(st.title) + '</span><span class="sp"></span><span>' + (kid.editing ? '답 다시 보기' : S.daily.attempt + '차 도전') + '</span></div>' +
       '<div class="kins">' + esc(st.ins) + '</div>' +
-      '<div class="kprobwrap" id="kProbWrap">' + center + '<canvas id="penCanvas" class="kpen' + (kid.pen ? ' on' : '') + '"></canvas></div>' +
+      '<div class="kprobwrap' + (topPad ? ' topalign' : '') + '" id="kProbWrap">' + center + '<canvas id="penCanvas" class="kpen' + (kid.pen ? ' on' : '') + (kid.pen && kid.penErase ? ' erase' : '') + '"></canvas></div>' +
       '<div class="kprogressbar"><i style="width:' + (kidDoneCount() / 10 * 100) + '%"></i></div>' +
       kidActionsHTML() +
       pauseCoverHTML() +
       '</main>' +
-      '<aside class="kpanel kpad">' + padHTMLFor(st, p, e) + '</aside>' +
+      '<aside class="kpanel kpad">' + pad.html + '</aside>' +
       '</div>';
     bindKidSolve();
+    fitProbWidth();
+    if (window.requestAnimationFrame) requestAnimationFrame(fitProbWidth);
     tickTimer();
   }
   function renderKidDrawClock() {
@@ -1186,11 +1337,31 @@
         e.part = b.getAttribute('data-vp'); e.sel = +b.getAttribute('data-vi'); refreshBlank();
       });
     });
-    var bp = $('#btnPen'); if (bp) bp.addEventListener('click', function () { kid.pen = !kid.pen; renderKidSolve(); });
+    $$('#kMulFrac [data-mf]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var e = kid.entries[kid.cur]; if (!e || e.ui !== 'mulfrac') return;
+        e.sel = b.getAttribute('data-mf'); refreshBlank();
+      });
+    });
+    var bp = $('#btnPen'); if (bp) bp.addEventListener('click', function () {
+      // v3.8: 다시 그리지 않고 캔버스·버튼 상태만 바꾼다 (그린 메모가 남아 있게)
+      kid.pen = !kid.pen; if (!kid.pen) kid.penErase = false;
+      var c = document.getElementById('penCanvas');
+      if (c) { c.classList.toggle('on', kid.pen); c.classList.toggle('erase', kid.pen && kid.penErase); }
+      bp.classList.toggle('on', kid.pen); bp.textContent = '✏️ 펜 메모' + (kid.pen ? ' 켜짐' : '');
+      var be = $('#btnPenErase'), bc = $('#btnPenClear');
+      if (be) { be.hidden = !kid.pen; be.classList.toggle('on', kid.penErase); be.textContent = '🧽 지우기' + (kid.penErase ? ' 켜짐' : ''); }
+      if (bc) bc.hidden = !kid.pen;
+    });
+    var be = $('#btnPenErase'); if (be) be.addEventListener('click', function () {
+      kid.penErase = !kid.penErase;
+      be.classList.toggle('on', kid.penErase); be.textContent = '🧽 지우기' + (kid.penErase ? ' 켜짐' : '');
+      var c = document.getElementById('penCanvas'); if (c) c.classList.toggle('erase', kid.pen && kid.penErase);
+    });
     var bc = $('#btnPenClear'); if (bc) bc.addEventListener('click', clearPen);
     var br = $('#btnRestart'); if (br) br.addEventListener('click', function () {
       kid.entries = kid.problems.map(initEntry);
-      kid.cur = 0; kid.pen = false; kid.done = []; for (var di = 0; di < 10; di++) kid.done.push(false);
+      kid.cur = 0; kid.pen = false; kid.penErase = false; kid.done = []; for (var di = 0; di < 10; di++) kid.done.push(false);
       kid.editing = false; kid.returnTo = null; kid.paused = false; kid.pausedElapsed = 0;
       if (isDrawClock(stepByCi(S.ci))) { kid.clock = { ha: 0, m: 0, mode: 'hour' }; kid.clockTouched = false; kid.clockAnswers = []; kid.clockDrafts = []; }
       renderKidSolve(); showToast('이번 도전을 처음부터 다시 해요 (시간은 계속 가요)');
@@ -1222,6 +1393,19 @@
     }
     if (key === 'clear') { clearEntry(e); refreshBlank(); return; }
     if (key === 'back') { backEntry(e); refreshBlank(); return; }
+    if (key && key.indexOf('mf:') === 0) { // v3.8: × 기호·분수 □/□ 버튼
+      if (e.ui !== 'mulfrac') return;
+      if (e.stage === 'w') {
+        if (!e.w) { showToast('숫자를 먼저 쓰고 × 나 분수를 눌러 주세요'); return; }
+        e.stage = 'frac'; e.sel = (key === 'mf:frac' && !e.d) ? 'd' : 'd';
+      } else if (key === 'mf:mul') { e.sel = 'w'; }
+      else if (key === 'mf:frac') { e.sel = !e.d ? 'd' : (!e.n ? 'n' : 'd'); }
+      refreshBlank(); return;
+    }
+    if (key === '%') { // v3.8: % (퍼센트) 버튼 — 숫자 뒤에 한 번만
+      if (e.ui === 'text' && isPctP(p) && e.val && e.val.indexOf('%') < 0) { e.val += '%'; refreshBlank(); }
+      return;
+    }
     if (e.ui === 'sym') {
       if (key === '<' || key === '>' || key === '=') { e.val = key; refreshBlank(); }
       return;
@@ -1243,7 +1427,7 @@
         if (e.sel < (e.part === 'q' ? 4 : 2)) e.sel++;
         refreshBlank(); return;
       }
-      if (e.ui === 'text' && e.val.length < 40) { e.val = (e.val || '') + '.'; refreshBlank(); } // 두 빈칸 소수 답(4.4, 4.44)은 '.'이 두 번 필요
+      if (e.ui === 'text' && e.val.length < 40 && (e.val || '').indexOf('%') < 0) { e.val = (e.val || '') + '.'; refreshBlank(); } // 두 빈칸 소수 답(4.4, 4.44)은 '.'이 두 번 필요
       return;
     }
     if (!/^[0-9]$/.test(key)) {
@@ -1252,6 +1436,17 @@
         e.val = (e.val || '') + key; refreshBlank();
       }
       return;
+    }
+    if (e.ui === 'text' && (e.val || '').indexOf('%') >= 0) return; // v3.8: % 뒤에는 숫자를 더 쓰지 않는다
+    if (e.ui === 'mulfrac') { // v3.8: □ × □/□ — 자연수 칸(3자리)·분자·분모(2자리)
+      if (e.stage === 'w') {
+        if ((e.w || '').length >= 3) return;
+        e.w = (e.w || '') + key; refreshBlank(); return;
+      }
+      if (e.sel === 'w') return;
+      var mfv = e[e.sel] || '';
+      if (mfv.length >= 2) return;
+      e[e.sel] = mfv + key; refreshBlank(); return;
     }
     if (e.ui === 'fracflex' && e.mode === 'one') {
       if ((e.val || '').length >= 4) return;
@@ -1327,6 +1522,7 @@
       loadClockDraft(kid.cur);
       renderKidSolve(); return;
     }
+    if (e.ui === 'mulfrac' && e.stage === 'w' && e.w) { e.stage = 'frac'; e.sel = 'd'; renderKidSolve(); return; } // 자연수만 쓰고 확인 → 분수 칸으로
     if (!entryFilled(p, e)) {
       var target = null;
       if (e.ui === 'boxes') {
@@ -1336,6 +1532,10 @@
         }
       } else if (e.ui === 'fracflex' && e.mode === 'one') {
         target = document.getElementById('kBlank');
+      } else if (e.ui === 'mulfrac') {
+        if (!e.n) { e.sel = 'n'; refreshBlank(); target = document.querySelector('#kMulFrac [data-mf="n"]'); }
+        else if (!e.d) { e.sel = 'd'; refreshBlank(); target = document.querySelector('#kMulFrac [data-mf="d"]'); }
+        else target = document.getElementById('kMulFrac');
       } else if (e.ui === 'frac' || e.ui === 'mixed' || e.ui === 'fracflex') {
         // 확인을 눌렀는데 비었으면 입력 순서(분모 → 분자)대로 첫 빈 칸으로 옮겨 준다 (자연수 칸은 비워도 돼요)
         var reqOrder = ['d', 'n'];
@@ -1367,11 +1567,21 @@
     c.width = Math.max(1, Math.round(r.width * dpr)); c.height = Math.max(1, Math.round(r.height * dpr));
     c.style.width = r.width + 'px'; c.style.height = r.height + 'px';
     var ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 2.6; ctx.strokeStyle = '#2B4067';
-    var drawing = false, lx = 0, ly = 0;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    var drawing = false, lx = 0, ly = 0, erasing = false;
     function pos(e) { var b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }
-    c.addEventListener('pointerdown', function (e) { if (!kid.pen) return; drawing = true; var p = pos(e); lx = p[0]; ly = p[1]; try { c.setPointerCapture(e.pointerId); } catch (er) { } e.preventDefault(); });
-    c.addEventListener('pointermove', function (e) { if (!drawing) return; var p = pos(e); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(p[0], p[1]); ctx.stroke(); lx = p[0]; ly = p[1]; e.preventDefault(); });
+    function stroke(x0, y0, x1, y1, er) {
+      ctx.save();
+      if (er) { // v3.8: 부분 지우개 — 지나간 자리 선만 지움 (destination-out)
+        ctx.globalCompositeOperation = 'destination-out'; ctx.lineWidth = 26; ctx.strokeStyle = 'rgba(0,0,0,1)';
+      } else {
+        ctx.globalCompositeOperation = 'source-over'; ctx.lineWidth = 2.6; ctx.strokeStyle = '#2B4067';
+      }
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.restore();
+    }
+    c.addEventListener('pointerdown', function (e) { if (!kid.pen) return; drawing = true; erasing = !!kid.penErase; var p = pos(e); lx = p[0]; ly = p[1]; stroke(p[0], p[1], p[0] + 0.01, p[1] + 0.01, erasing); try { c.setPointerCapture(e.pointerId); } catch (er) { } e.preventDefault(); });
+    c.addEventListener('pointermove', function (e) { if (!drawing) return; var p = pos(e); stroke(lx, ly, p[0], p[1], erasing); lx = p[0]; ly = p[1]; e.preventDefault(); });
     c.addEventListener('pointerup', function () { drawing = false; });
     c.addEventListener('pointercancel', function () { drawing = false; });
   }
@@ -2018,7 +2228,7 @@
     var b = S.records && typeof S.records === 'object' ? Object.keys(S.records).length : 0;
     return '완료 ' + days + '일 · 최고 기록 ' + b + '개';
   }
-  function syncPayload() { return { app: SYNC_APP, v: 36, history: S.history || {}, records: S.records || {} }; }
+  function syncPayload() { return { app: SYNC_APP, v: 38, clearedAt: Number(S.clearedAt || 0), history: S.history || {}, records: S.records || {} }; }
   function syncStable(v) {
     if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
     if (Array.isArray(v)) return '[' + v.map(syncStable).join(',') + ']';
@@ -2235,11 +2445,16 @@
   }
   function applyRemoteMerge(payload) {
     if (!payload || typeof payload !== 'object') return false;
+    // v3.8: 전체 기록 초기화(clearedAt) — 더 나중에 초기화한 쪽이 이긴다.
+    var rc = Number(payload.clearedAt || 0), lc = Number(S.clearedAt || 0);
+    if (lc > rc) return false; // 이 기기가 나중에 초기화함 → 오래된 백업은 무시(다음 올리기에서 백업을 덮어쓴다)
+    var wiped = false;
+    if (rc > lc) { S.history = {}; S.records = {}; S.clearedAt = rc; wiped = true; }
     var rh = (payload.history && typeof payload.history === 'object') ? payload.history : {};
     var rr = (payload.records && typeof payload.records === 'object') ? payload.records : {};
     var mh = mergeHistoryMaps(S.history || {}, rh);
     var mr = mergeRecordMaps(S.records || {}, rr);
-    if (!mh.changed && !mr.changed) return false;
+    if (!wiped && !mh.changed && !mr.changed) return false;
     S.history = mh.map; S.records = mr.map;
     save();
     return true;
@@ -2270,7 +2485,8 @@
       var changed = remote ? applyRemoteMerge(remote.payload) : false;
       if (changed) refreshAfterSync(true);
       var merged = syncPayload();
-      var needPush = !remote || syncStable({ history: remote.payload.history || {}, records: remote.payload.records || {} }) !== syncStable({ history: merged.history, records: merged.records });
+      var remoteCore = remote ? { clearedAt: Number(remote.payload.clearedAt || 0), history: remote.payload.history || {}, records: remote.payload.records || {} } : null;
+      var needPush = !remote || syncStable(remoteCore) !== syncStable({ clearedAt: Number(merged.clearedAt || 0), history: merged.history, records: merged.records });
       var res = null;
       if (needPush) res = await syncPushRemote(merged, remote);
       var upd = { sig: syncSig(), lastAt: new Date().toISOString(), lastSummary: syncSummary() };
@@ -2340,7 +2556,7 @@
     else if ('.' === e.key || '/' === e.key || ',' === e.key || ':' === e.key) { var ex = MD.extraKeys(p.ans); if (ex.indexOf(e.key) >= 0) { kidPress(e.key); e.preventDefault(); } }
   });
   window.addEventListener('resize', function () {
-    if (kid.phase === 'solve') { var e = kid.entries[kid.cur]; if (e && e.ui === 'vgrid') updateVLine(); }
+    if (kid.phase === 'solve') { var e = kid.entries[kid.cur]; if (e && e.ui === 'vgrid') updateVLine(); fitProbWidth(); }
     ensureKidLayout();
   });
   // iOS/iPadOS Safari 두 번 탭 확대·핀치 줌 방지
@@ -2377,6 +2593,7 @@
         if (!a) return '';
         function ff(f) { if (f.d === 1) return String(f.n); if (f.n > f.d) return Math.floor(f.n / f.d) + ' ' + (f.n % f.d) + '/' + f.d; return f.n + '/' + f.d; }
         if (a.k === 'num') return ff(a.f);
+        if (a.k === 'custom' && a.ui && a.ui.kind === 'pct') return String(a.html || '');
         if (a.k === 'sym') return a.v;
         if (a.k === 'time' || a.k === 'clock') return a.h + ':' + a.m;
         if (a.k === 'series') return a.items.map(ff).join(',');

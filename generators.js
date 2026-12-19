@@ -181,11 +181,16 @@
     }
     return '<span class="vert">' + rows + '</span>';
   }
-  var LD_CW = 1.02, LD_CURVE = 0.40, LD_OVER = 0.06, LD_H = 1.15, LD_SW = 0.1;
+  var LD_CW = 1.02, LD_CURVE = 0.40, LD_OVER = 0.06, LD_H = 1.15, LD_SW = 0.1, LD_DOT = 0.34; // v3.8: 소수점 칸 폭 축소
+  function ldWidth(s) { // 글자 수 기준 폭 — 소수점(.)은 좁은 칸으로 계산해 SVG 괄호와 정렬을 맞춘다
+    var w = 0; s = String(s);
+    for (var i = 0; i < s.length; i++) w += (s[i] === '.' ? LD_DOT : LD_CW);
+    return w;
+  }
   function longDiv(dividend, divisor) {
     var dv = String(dividend), ds = String(divisor);
     var nV = dv.length, nD = ds.length;
-    var W = LD_CURVE + nV * LD_CW + LD_OVER;
+    var W = LD_CURVE + ldWidth(dv) + LD_OVER;
     var d = 'M' + (W - 0.02).toFixed(3) + ' 0.06 H0.05 C0.33 0.32 0.42 0.76 0.10 1.09';
     var dds = '', cells = '';
     for (var i = 0; i < nD; i++) dds += '<span class="vc">' + ds[i] + '</span>';
@@ -273,9 +278,14 @@
     return '<span class="ladder"><span class="ldrow"><span class="ldc op">' + op + '</span><span class="ldc">' + a + '</span><span class="ldc">' + b + '</span></span>' +
       '<span class="ldrow"><span class="ldc op"></span><span class="ldc">' + BL + '</span><span class="ldc">' + BL + '</span></span></span>';
   }
-  // 거꾸로 나눗셈 (v3.7): ) 30  60 + 아래 가로선 + → [ ] — 최대공약수·최소공배수 구하기
+  // 거꾸로 나눗셈 (v3.8): 세로 나눗셈 SVG 괄호를 위아래로 뒤집은 한 붓 곡선 + 가로선 + → [ ] — 최대공약수·최소공배수 구하기
+  //  · longDiv의 path(M W 0.06 H 0.05 C 0.33 0.32 0.42 0.76 0.10 1.09)를 y → LD_H−y로 뒤집었다: 아래 가로선이 오른쪽→왼쪽으로 가고 왼쪽 끝에서 위로 휘어 오른다.
+  var BD_H = 1.2, BD_W = 0.46 + 1.45 + 0.5 + 1.45 + 0.06; // 곡선 자리 .46 + 두 수(1.45×2) + 사이 .5 + 끝 여백 .06
   function backdivHTML(a, b) {
-    return '<span class="backdiv"><span class="bdwrap"><span class="bdrow"><span class="bdsym">)</span><span class="bdn">' + a + '</span><span class="bdn">' + b + '</span></span><span class="bdline"></span></span>' +
+    var d = 'M' + (BD_W - 0.02).toFixed(3) + ' ' + (BD_H - 0.06).toFixed(2) + ' H0.05 C0.33 ' + (BD_H - 0.32).toFixed(2) + ' 0.42 ' + (BD_H - 0.76).toFixed(2) + ' 0.10 0.06';
+    return '<span class="backdiv"><span class="bdwrap"><span class="bdrow"><span class="bdn">' + a + '</span><span class="bdn">' + b + '</span></span>' +
+      '<svg class="bdbrk" style="width:' + BD_W.toFixed(2) + 'em;height:' + BD_H.toFixed(2) + 'em" viewBox="0 0 ' + BD_W.toFixed(2) + ' ' + BD_H.toFixed(2) + '" aria-hidden="true">' +
+      '<path d="' + d + '" fill="none" stroke="currentColor" stroke-width="' + LD_SW + '" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
       '<span class="bdarrow">→</span><span class="blank qblank"></span></span>';
   }
 

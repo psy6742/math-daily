@@ -21,6 +21,9 @@
     });
   };
 
+  // v3.8: 6-2 1. 분수의 나눗셈 — 분모가 십의 자리 수(10~99)까지도 나오게 상향
+  function upDen(rng) { var r = rng(); if (r < 0.5) return ri(rng, 2, 9); if (r < 0.85) return ri(rng, 10, 30); return ri(rng, 31, 99); }
+  function mixDen(rng) { return rng() < 0.55 ? ri(rng, 2, 9) : ri(rng, 10, 30); }
   // 분수의 나눗셈 (6-1·6-2)
   G.fdiv = function (rng, p) {
     var t = p.pat;
@@ -40,37 +43,41 @@
       return P(E(fMix(X) + ' ÷ ' + k3 + ' = □'), A_num(r3, frac(r3)), fMix(X) + ' ÷ ' + k3 + ' = ' + frac(X) + ' × 1/' + k3 + ' = ' + fMix(r3));
     }
     if (t === 'natbyunit') {
-      var k4 = ri(rng, 2, 8), d4 = ri(rng, 2, 9);
+      var k4 = ri(rng, 2, 8), d4 = upDen(rng);
       var r4 = F(k4 * d4);
       return P(E(k4 + ' ÷ 1/' + d4 + ' = □'), A_num(r4, String(r4.n)), k4 + ' ÷ 1/' + d4 + ' = ' + k4 + ' × ' + d4 + ' = ' + r4.n);
     }
     if (t === 'natbyfrac') {
-      var k5 = ri(rng, 2, 8), d5 = ri(rng, 2, 9), n5 = ri(rng, 2, d5 - 1);
+      var k5 = ri(rng, 2, 8), d5 = upDen(rng), n5 = ri(rng, 2, d5 - 1);
       var r5 = fDiv(F(k5), F(n5, d5));
       return P(E(k5 + ' ÷ ' + n5 + '/' + d5 + ' = □'), A_num(r5, frac(r5)), k5 + ' ÷ ' + n5 + '/' + d5 + ' = ' + k5 + ' × ' + d5 + '/' + n5 + ' = ' + fMix(r5));
     }
     if (t === 'samdenunit') {
-      var d6 = ri(rng, 2, 9), n6 = ri(rng, 2, d6 - 1);
+      var d6 = upDen(rng), n6 = ri(rng, 2, d6 - 1);
       var r6 = F(n6);
       return P(E(n6 + '/' + d6 + ' ÷ 1/' + d6 + ' = □'), A_num(r6, String(n6)), n6 + '/' + d6 + ' ÷ 1/' + d6 + ' = ' + n6 + '/' + d6 + ' × ' + d6 + ' = ' + n6);
     }
     if (t === 'samden') {
-      var d7 = ri(rng, 2, 9), n7 = ri(rng, 2, d7 - 1), m7 = ri(rng, 1, n7 - 1);
+      var d7 = upDen(rng), n7 = ri(rng, 2, d7 - 1), m7 = ri(rng, 1, n7 - 1);
       var r7 = fDiv(F(n7, d7), F(m7, d7));
       return P(E(n7 + '/' + d7 + ' ÷ ' + m7 + '/' + d7 + ' = □'), A_num(r7, frac(r7)), n7 + '/' + d7 + ' ÷ ' + m7 + '/' + d7 + ' = ' + n7 + ' ÷ ' + m7 + ' = ' + frac(r7));
     }
     if (t === 'difden') {
       return retry(rng, function () {
-        var a1 = ri(rng, 2, 9), b1 = ri(rng, 1, a1 - 1), a2 = ri(rng, 2, 9), b2 = ri(rng, 1, a2 - 1);
-        if (a1 === a2 || b1 === a2 && false) return null;
+        var a1 = upDen(rng), b1 = ri(rng, 1, a1 - 1), a2 = upDen(rng), b2 = ri(rng, 1, a2 - 1);
+        if (a1 === a2) return null;
         var r8 = fDiv(F(b1, a1), F(b2, a2));
+        if (r8.n > 999 || r8.d > 999) return null; // 답의 분자·분모 세 자리 이하 (입력 칸 3자리)
         return P(E(b1 + '/' + a1 + ' ÷ ' + b2 + '/' + a2 + ' = □'), A_num(r8, frac(r8)), b1 + '/' + a1 + ' ÷ ' + b2 + '/' + a2 + ' = ' + b1 + '/' + a1 + ' × ' + a2 + '/' + b2 + ' = ' + fMix(r8));
       });
     }
     // mixed
-    var d9 = ri(rng, 2, 9), w9 = ri(rng, 1, 3), n9 = ri(rng, 1, d9 - 1), d10 = ri(rng, 2, 9), n10 = ri(rng, 1, d10 - 1), w10 = ri(rng, 1, 2);
-    var Aa = F(w9 * d9 + n9, d9), Bb = F(w10 * d10 + n10, d10), r9 = fDiv(Aa, Bb);
-    return P(E(fMix(Aa) + ' ÷ ' + fMix(Bb) + ' = □'), A_num(r9, frac(r9)), fMix(Aa) + ' ÷ ' + fMix(Bb) + ' = ' + frac(Aa) + ' × ' + frac(F(Bb.d, Bb.n)) + ' = ' + fMix(r9));
+    return retry(rng, function () {
+      var d9 = mixDen(rng), w9 = ri(rng, 1, 3), n9 = ri(rng, 1, d9 - 1), d10 = mixDen(rng), n10 = ri(rng, 1, d10 - 1), w10 = ri(rng, 1, 2);
+      var Aa = F(w9 * d9 + n9, d9), Bb = F(w10 * d10 + n10, d10), r9 = fDiv(Aa, Bb);
+      if (r9.n > 999 || r9.d > 999) return null;
+      return P(E(fMix(Aa) + ' ÷ ' + fMix(Bb) + ' = □'), A_num(r9, frac(r9)), fMix(Aa) + ' ÷ ' + fMix(Bb) + ' = ' + frac(Aa) + ' × ' + frac(F(Bb.d, Bb.n)) + ' = ' + fMix(r9));
+    });
   };
 
   // 나눗셈 기초 (똑같이 묶어 덜어내기) — 덜어내는 식(위 카드) → ↓ → a ÷ □ = □ (v3.5 화살표 2단 틀)
