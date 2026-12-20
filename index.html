@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="일일 연산">
 <meta name="theme-color" content="#2B4067">
-<title>일일 연산 챌린지 v3.9 — 초등 1~6학년 10문제</title>
+<title>일일 연산 챌린지 v3.10 — 초등 1~6학년 10문제</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -946,7 +946,7 @@ button.calday:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
 .divchk{white-space:nowrap}
 .kprob .qline.multi{align-items:center}
 /* 나머지 입력 칸: 첫 칸은 빈 칸으로 보이게(선택하면 주황) */
-.kprob .vdivgrid.rgrid .vcell:first-child:not(.filled){border:2.5px dashed #A8BCD8;background:#EAF2FE;border-radius:7px}
+.kprob .vdivgrid.rgrid .vqcell:first-child .vcell:not(.filled){border:2.5px dashed #A8BCD8;background:#EAF2FE;border-radius:7px}
 .kprob .vdivgrid.rgrid .vcell.sel{border-style:solid;border-color:var(--orange);background:#FFF3E2;box-shadow:0 0 0 3px rgba(233,137,59,.22)}
 /* 분수와 소수 크기 비교 */
 .eq.fdcmp{gap:.18em}
@@ -1061,6 +1061,31 @@ button.calday:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
   .kres.goalhit .res-headline{font-size:20px}
   .cal-pass{font-size:9.5px;margin-top:2px}
 }
+/* ================= v3.10 ================= */
+/* 세로 나눗셈 몫: 피제수 숫자 위에 1:1 정렬 + 소수 자리(오른쪽 바깥) 연장 + 숫자 칸 오른쪽 아래 모서리 소수점 */
+.kprob .ldiv{display:inline-flex;flex-direction:column;align-items:flex-start}
+.kprob .ldiv .lq{display:flex;justify-content:flex-start;align-items:flex-end;height:1.05em;width:auto}
+.kprob .ldiv .lbot{justify-content:flex-start}
+.kprob .ldiv .lqpad{display:inline-block;flex:none;height:1.02em}
+.kprob .ldiv .qgrid{gap:0;margin:0}
+.kprob .vqcell{position:relative;flex:none;width:1.04em;height:1.04em;display:flex;align-items:center;justify-content:center}
+.kprob .vqcell>.vcell{position:relative;z-index:1;width:1.02em;height:1.02em;font-size:1em;border-width:2.5px;border-radius:7px}
+.kprob .vqdotcol{flex:none;width:.34em;height:1.04em}
+.kprob .vqcell.vext{display:none}
+.kprob .vqcell.vext.active{display:flex}
+.kprob .vdotmark{display:none;position:absolute;right:-.12em;bottom:.01em;font-size:.8em;line-height:1;font-weight:900;font-style:normal;color:var(--navy);z-index:3;pointer-events:none;text-shadow:0 0 3px #fff,0 0 3px #fff}
+.kprob .vqcell.hasdot .vdotmark{display:block}
+.kprob .ldiv.hasrem{display:inline-flex}
+.kprob .ldiv.hasrem .lq{display:flex;justify-content:flex-start}
+.kprob .ldiv.hasrem .lbot{width:auto;max-width:none;justify-self:auto}
+.kprob .ldiv.hasrem .qgrid{justify-self:auto}
+.kprob .vremwrap{margin-left:.3em;gap:.22em}
+.kprob .vdivgrid.rgrid{gap:.09em}
+.kprob .vdivgrid.rgrid .vqcell{width:1.02em;height:1.02em}
+.kprob .vdivgrid.rgrid .vqcell>.vcell{width:1.02em;height:1.02em}
+.kprob .vdivgrid.rgrid .vqcell:first-child .vcell:not(.filled){border:2.5px dashed #A8BCD8;background:#EAF2FE;border-radius:7px}
+/* 일반 세로셈(소수 덧·뺄·곱셈): 입력 전엔 모든 칸 동일 크기 → '.'을 누른 칸만 가로 폭을 좁혀 자연스러운 소수점 간격, 지우면 복원 */
+.kprob #vGrid .vcell.dotcell{width:.56em;min-width:.56em;border-radius:7px}
 </style>
 <style id="printPageStyle"></style>
 </head>

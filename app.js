@@ -38,7 +38,7 @@
   // ---------- 저장 ----------
   var STORE_KEY = 'mathDaily.v3';
   function defaultState() {
-    return { mode: null, modeAuto: true, ci: 0, code: '', view: 'worksheet', records: {}, daily: null, history: {}, passCounts: {}, goalSec: 0, pin: '', recent: [], clearedAt: 0 };
+    return { mode: null, modeAuto: true, ci: 0, code: '', codeDate: '', view: 'worksheet', records: {}, daily: null, history: {}, passCounts: {}, goalSec: 0, pin: '', recent: [], clearedAt: 0 };
   }
   // v3.6: 아이패드 첫 진입 — 화면 폭(window.innerWidth)은 PWA 첫 프레임·세로 상태에서 잠깐 작게(820 등) 보고될 수 있다.
   // 기기 자체의 큰 화면(가로/세로 상관없이 가장 긴 변 ≥ 900)으로 기기를 판별해 모드를 정한다.
@@ -57,7 +57,12 @@
       }
     } catch (e) { }
     if (typeof s.ci !== 'number' || s.ci < 0 || s.ci >= FLAT.length) s.ci = 0;
-    if (!s.code || !MD.parseCode(s.code) || MD.parseCode(s.code).ci !== s.ci) s.code = MD.makeCode(s.ci);
+    // v3.10: 마지막 문제지 날짜(codeDate)를 기기에 함께 저장 — 날짜가 바뀌면 어제 문제지 번호를 그대로 쓰지 않고 오늘 새 번호를 뽑는다.
+    var td0 = todayStr();
+    var cp0 = s.code ? MD.parseCode(s.code) : null;
+    if (!s.code || !cp0 || cp0.ci !== s.ci) { s.code = MD.makeCode(s.ci); s.codeDate = td0; }
+    else if (s.codeDate !== td0) { s.code = MD.makeCode(s.ci); s.codeDate = td0; }
+    if (typeof s.codeDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.codeDate)) s.codeDate = td0;
     if (!s.records || typeof s.records !== 'object') s.records = {};
     if (!s.history || typeof s.history !== 'object') s.history = {};
     if (!s.passCounts || typeof s.passCounts !== 'object' || Array.isArray(s.passCounts)) s.passCounts = {};
@@ -307,24 +312,25 @@
       if (ci === S.ci) { closeModal(); return; }
       stopKidTimer();
       recordDailyHistory();
-      S.ci = ci; S.code = MD.makeCode(ci); S.view = 'worksheet'; ansErr = ''; S.daily = null;
+      S.ci = ci; S.code = MD.makeCode(ci); S.codeDate = todayStr(); S.view = 'worksheet'; ansErr = ''; S.daily = null;
       kid.phase = 'ready'; kid.res = null; kid.problems = []; kid.paused = false; kid.done = []; kid.editing = false; kid.returnTo = null;
       kid.penDrafts = {}; kid.penCur = null;
       save(); closeModal(); render(); return;
     }
-    S.ci = ci; S.code = MD.makeCode(ci); S.view = 'worksheet'; ansErr = ''; save(); closeModal(); render();
+    S.ci = ci; S.code = MD.makeCode(ci); S.codeDate = todayStr(); S.view = 'worksheet'; ansErr = ''; save(); closeModal(); render();
   }
   function loadCode(raw) {
     var p = MD.parseCode(raw);
     if (!p || p.ci >= FLAT.length) { ansErr = '문제지 번호가 올바르지 않아요. 7자리 숫자·영문 (예: #7K4F9Q2)'; render(); return false; }
     ansErr = '';
     S.ci = p.ci; S.code = p.code;
+    S.codeDate = todayStr(); // v3.10: 직접 불러온 문제지 번호는 그 순간에는 자동 날짜 갱신으로 덮어쓰지 않고 유지한다
     S.recent = [{ code: p.code, ci: p.ci }].concat((S.recent || []).filter(function (r) { return r.code !== p.code; })).slice(0, 8);
     save(); render(); return true;
   }
   function bindParent() {
     var bPick = $('#btnPick'); if (bPick) bPick.addEventListener('click', openPickerSheet);
-    var bNew = $('#btnNewCode'); if (bNew) bNew.addEventListener('click', function () { S.code = MD.makeCode(S.ci); ansErr = ''; save(); render(); showToast('새 문제지를 만들었어요'); });
+    var bNew = $('#btnNewCode'); if (bNew) bNew.addEventListener('click', function () { S.code = MD.makeCode(S.ci); S.codeDate = todayStr(); ansErr = ''; save(); render(); showToast('새 문제지를 만들었어요'); });
     var bPrint = $('#btnPrint'); if (bPrint) bPrint.addEventListener('click', doPrint);
     var bAns = $('#btnAnswer'); if (bAns) bAns.addEventListener('click', function () { S.view = 'answer'; ansErr = ''; save(); render(); });
     var bBack = $('#btnBackSheet'); if (bBack) bBack.addEventListener('click', function () { S.view = 'worksheet'; ansErr = ''; save(); render(); });
@@ -361,7 +367,7 @@
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
       '<div class="set-block"><h4>🗑️ 전체 기록 초기화</h4><p>연산 달력·단계별 최고 기록·오늘의 도전을 테스트 기록까지 통째로 비워요. 되돌릴 수 없어요.</p>' +
       '<div class="set-row"><button class="sbtn red" id="btnResetAll">전체 기록 초기화</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.9 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 구글 드라이브로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.10 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 구글 드라이브로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
       '</div>'
     );
     var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
@@ -395,7 +401,7 @@
     if (syncReady()) { if (syncTimer) { clearTimeout(syncTimer); syncTimer = 0; } syncFull(true); }
   }
   function exportData() {
-    var payload = { app: 'math-daily', version: 39, exportedAt: new Date().toISOString(), data: S };
+    var payload = { app: 'math-daily', version: 310, exportedAt: new Date().toISOString(), data: S };
     try {
       var blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
       var url = URL.createObjectURL(blob);
@@ -414,7 +420,9 @@
     var ns = defaultState();
     for (var k in ns) if (k in d) ns[k] = d[k];
     if (typeof ns.ci !== 'number' || ns.ci < 0 || ns.ci >= FLAT.length) ns.ci = 0;
-    if (!ns.code || !MD.parseCode(ns.code) || MD.parseCode(ns.code).ci !== ns.ci) ns.code = MD.makeCode(ns.ci);
+    if (!ns.code || !MD.parseCode(ns.code) || MD.parseCode(ns.code).ci !== ns.ci) { ns.code = MD.makeCode(ns.ci); ns.codeDate = todayStr(); }
+    else if (ns.codeDate !== todayStr()) { ns.code = MD.makeCode(ns.ci); ns.codeDate = todayStr(); }
+    if (typeof ns.codeDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(ns.codeDate)) ns.codeDate = todayStr();
     if (typeof ns.pin !== 'string') ns.pin = '';
     if (!ns.records || typeof ns.records !== 'object') ns.records = {};
     if (!ns.history || typeof ns.history !== 'object') ns.history = {};
@@ -619,6 +627,10 @@
   // v3.7: 나눗셈 세로셈 — 피제수 첫 숫자 위 칸에서 첫 커서
   // v3.9: 몫이 소수(예: 4.05, 17.25, 12.375)면 소수점까지 포함한 전체 글자 수만큼 칸을 확보(최소 5칸)하고
   //       첫 커서를 그 몫의 첫 칸에 둔다 — 자연수 부분 뒤 '.'을 눌러도 소수점 이하가 다 들어간다.
+  // v3.10: 몫 칸을 피제수 숫자 자리 위에 1:1로 정렬한다. 나누는 수에 소수점이 있으면 피제수·나누는 수의
+  //        소수점을 오른쪽으로 옮겨 계산하므로(예: 4.6 ) 32.2 → 46 ) 322 = 7), 옮긴 피제수의 1의 자리가
+  //        몫의 1의 자리 자리(u = pa + db - 1)가 된다. 몫의 소수점은 자리 u의 오른쪽 경계(옮긴 소수점 바로 위)에
+  //        붙고, 소수 자리는 그 오른쪽 — 필요하면 피제수 오른쪽 바깥으로 — 이어진다.
   function fracDecStr(f) { if (!f) return ''; if (f.d === 1) return String(f.n); return String(f.n / f.d); }
   function vdivAnsStr(p) {
     var ans = (p && p.ans) || {};
@@ -630,12 +642,43 @@
     }
     return '';
   }
-  function vdivQLen(p) { return Math.max(5, vdivAnsStr(p).length); }
-  function vdivStartSel(p) {
-    var m = String((p && p.html) || '').match(/class="ldiv[^"]*" data-nv="(\d+)"/);
-    var nv = m ? +m[1] : 1;
-    var ql = vdivQLen(p), al = vdivAnsStr(p).length;
-    return Math.max(0, ql - Math.max(nv, al));
+  function ldEmWidth(s) { var w = 0; s = String(s || ''); for (var i = 0; i < s.length; i++) w += (s[i] === '.' ? 0.34 : 1.04); return w; }
+  function vdivMeta(p) {
+    var h = String((p && p.html) || '');
+    var dm = h.match(/data-dv="([0-9.]+)"/), sm = h.match(/data-ds="([0-9.]+)"/);
+    if (!dm || !sm) { // 예전 형식 fallback
+      var nvm = h.match(/data-nv="(\d+)"/); var nvf = nvm ? +nvm[1] : 1;
+      var z = new Array(nvf + 1).join('0');
+      return { dv: z, ds: '1', digits: z, nV: nvf, pa: nvf, db: 0, u: nvf - 1 };
+    }
+    var dv = dm[1], ds = sm[1];
+    var digits = dv.replace(/\./g, '');
+    var di = dv.indexOf('.');
+    var pa = di < 0 ? digits.length : di; // 피제수 정수 자릿수(= 소수점 앞 글자 수)
+    var dsi = ds.indexOf('.');
+    var db = dsi < 0 ? 0 : (ds.length - dsi - 1); // 나누는 수 소수 자릿수
+    return { dv: dv, ds: ds, digits: digits, nV: digits.length, pa: pa, db: db, u: pa + db - 1 };
+  }
+  function vdivTargetInfo(p) {
+    var meta = vdivMeta(p), t = vdivAnsStr(p);
+    var dot = t.indexOf('.'), tDig = t.replace(/\./g, '').length;
+    var tK = dot < 0 ? tDig : dot;
+    if (!tDig) return { t: t, tDig: 0, tK: 0, first: Math.max(0, meta.u), last: Math.max(0, meta.u) };
+    var first = Math.max(0, meta.u - Math.max(0, tK - 1));
+    var last = Math.max(first, meta.u + Math.max(0, tDig - tK));
+    return { t: t, tDig: tDig, tK: tK, first: first, last: last };
+  }
+  function vdivSlotCount(p) {
+    var meta = vdivMeta(p), ti = vdivTargetInfo(p);
+    var need = Math.max(meta.nV, ti.last + 1, meta.u + 1, 5);
+    return need + 4; // 여유 칸 4개 — 틀린 입력·소수 자리 연장 대비(빈 연장 칸은 숨김)
+  }
+  function vdivQLen(p) { return vdivSlotCount(p); }
+  function vdivStartSel(p) { return vdivTargetInfo(p).first; }
+  function vstrOf(cells, dots) {
+    var s = '';
+    for (var i = 0; i < cells.length; i++) { if (cells[i]) s += cells[i]; if (dots && dots[i]) s += '.'; }
+    return s;
   }
   function initEntry(p) {
     var kind = uiOf(p), ans = (p && p.ans) || {}, ui = ans.ui || {};
@@ -653,8 +696,8 @@
       return { ui: 'fracs', items: items, sel: 0, part: 'n' };
     }
     if (kind === 'vdiv') {
-      var qLen = vdivQLen(p), qInit = []; for (var qi = 0; qi < qLen; qi++) qInit.push('');
-      return { ui: 'vdiv', q: qInit, r: ['', '', ''], part: 'q', sel: vdivStartSel(p), rem: !!(ui.rem != null ? ui.rem : (ans.k === 'rem')) };
+      var qLen = vdivSlotCount(p), qInit = [], qDotsInit = []; for (var qi = 0; qi < qLen; qi++) { qInit.push(''); qDotsInit.push(false); }
+      return { ui: 'vdiv', q: qInit, qDots: qDotsInit, r: ['', '', ''], rDots: [false, false, false], part: 'q', sel: vdivStartSel(p), rem: !!(ui.rem != null ? ui.rem : (ans.k === 'rem')) };
     }
     if (kind === 'vgrid') {
       // v3.7: 소수 세로셈도 다른 세로 덧·뺄셈처럼 맨 뒤(오른쪽 끝) 칸에서 시작해 오른쪽→왼쪽으로
@@ -691,7 +734,10 @@
   }
   function vgridHTML(e) {
     var out = '<span class="vgrid" id="vGrid">';
-    for (var j = 0; j < 5; j++) out += '<button type="button" class="vcell' + (j === e.sel ? ' sel' : '') + (e.cells[j] ? ' filled' : '') + '" data-vcell="' + j + '">' + esc(e.cells[j] || '') + '</button>';
+    for (var j = 0; j < 5; j++) {
+      var v = e.cells[j] || '';
+      out += '<button type="button" class="vcell' + (j === e.sel ? ' sel' : '') + (v ? ' filled' : '') + (v === '.' ? ' dotcell' : '') + '" data-vcell="' + j + '">' + esc(v) + '</button>';
+    }
     return out + '</span>';
   }
   // 세로셈 가로줄(바): 기본은 식 너비, 선택·입력한 앞쪽 칸에 맞춰 왼쪽으로 동적으로 길어짐
@@ -710,12 +756,52 @@
     if (minActive < 5) { var left = cells[minActive].getBoundingClientRect().left; w2 = Math.max(eqW, vrRight - left); }
     vl.style.width = w2.toFixed(1) + 'px';
   }
-  function vdivGridHTML(e, part) {
+  // v3.10: 세로 나눗셈 몫 칸을 피제수 숫자 위에 1:1 정렬 — 소수 자리(피제수 오른쪽 바깥) 칸은
+  //     쓸 때만 보이고(active), 그만큼 위쪽 가로 막대(SVG)도 오른쪽으로 연장한다.
+  function updateVDivLayout(p, e) {
+    var ldiv = $('#kProb .ldiv'); if (!ldiv || !e || e.ui !== 'vdiv') return;
+    var meta = vdivMeta(p);
+    var g = ldiv.querySelector('.qgrid'); if (!g) return;
+    var maxActive = -1;
+    if (e.part === 'q' && e.sel >= meta.nV) maxActive = Math.max(maxActive, e.sel);
+    for (var j = meta.nV; j < e.q.length; j++) { if (e.q[j] || (e.qDots && e.qDots[j])) maxActive = Math.max(maxActive, j); }
+    var ext = maxActive >= meta.nV ? (maxActive - meta.nV + 1) : 0;
+    $$('.vqcell.vext', g).forEach(function (c) {
+      c.classList.toggle('active', +c.getAttribute('data-vi') < meta.nV + ext);
+    });
+    var svg = ldiv.querySelector('.lbrsvg');
+    if (svg) {
+      var W0 = 0.40 + ldEmWidth(meta.dv) + 0.06;
+      var W = W0 + ext * 1.04, H = 1.15;
+      svg.style.width = W.toFixed(3) + 'em'; svg.style.height = H.toFixed(2) + 'em';
+      svg.setAttribute('viewBox', '0 0 ' + W.toFixed(3) + ' ' + H.toFixed(2));
+      var path = svg.querySelector('path');
+      if (path) path.setAttribute('d', 'M' + (W - 0.02).toFixed(3) + ' 0.06 H0.05 C0.33 0.32 0.42 0.76 0.10 1.09');
+    }
+  }
+  function vdivCellWrapHTML(e, part, j, isExt) {
     var cells = part === 'q' ? e.q : e.r;
-    var lim = cells.length; // 몫은 글자 수만큼(최소 5칸), 나머지는 3칸
-    var out = '<span class="vgrid vdivgrid ' + part + 'grid">';
-    for (var j = 0; j < lim; j++) out += '<button type="button" class="vcell' + (e.part === part && j === e.sel ? ' sel' : '') + (cells[j] ? ' filled' : '') + '" data-vp="' + part + '" data-vi="' + j + '">' + esc(cells[j] || '') + '</button>';
-    return out + '</span>';
+    var dots = part === 'q' ? e.qDots : e.rDots;
+    var cls = 'vqcell' + (part === 'r' ? ' rqcell' : '') + (isExt ? ' vext' : '') + (dots && dots[j] ? ' hasdot' : '');
+    return '<span class="' + cls + '" data-vi="' + j + '">' +
+      '<button type="button" class="vcell' + (e.part === part && j === e.sel ? ' sel' : '') + (cells[j] ? ' filled' : '') + '" data-vp="' + part + '" data-vi="' + j + '">' + esc(cells[j] || '') + '</button>' +
+      '<i class="vdotmark" aria-hidden="true">.</i></span>';
+  }
+  function vdivGridHTML(e, part, p) {
+    if (part === 'q') {
+      var meta = vdivMeta(p);
+      var out = '<span class="vgrid vdivgrid qgrid">';
+      var j = 0, dv = meta.dv;
+      for (var i = 0; i < dv.length; i++) {
+        if (dv[i] === '.') out += '<span class="vqdotcol" aria-hidden="true"></span>'; // 피제수 소수점 자리 폭(.34em) — 몫 칸 없음
+        else { out += vdivCellWrapHTML(e, 'q', j, j >= meta.nV); j++; }
+      }
+      for (; j < e.q.length; j++) out += vdivCellWrapHTML(e, 'q', j, true);
+      return out + '</span>';
+    }
+    var ro = '<span class="vgrid vdivgrid rgrid">';
+    for (var k = 0; k < e.r.length; k++) ro += vdivCellWrapHTML(e, 'r', k, false);
+    return ro + '</span>';
   }
   function problemHTMLForEntry(p, e) {
     var html = String(p.html);
@@ -748,8 +834,12 @@
     if (e.ui === 'vgrid') return replaceNthBlank(html, 0, vgridHTML(e));
     if (e.ui === 'vdiv') {
       // v3.7: 나머지(⋯)와 나머지 입력 칸을 몫 칸 줄(.lq) 오른쪽 옆에 나란히 둔다
-      var remHTML = e.rem ? '<span class="vremwrap"><span class="vdots">⋯</span>' + vdivGridHTML(e, 'r') + '</span>' : '';
-      var out = html.replace('<span class="vdivslot"></span>', vdivGridHTML(e, 'q') + remHTML);
+      // v3.10: 몫 칸 줄은 피제수 숫자 자리 위에서 시작하도록 나누는 수 + 괄호 폭(.42em)만큼 왼쪽을 띄운다
+      var vmeta = vdivMeta(p);
+      var remHTML = e.rem ? '<span class="vremwrap"><span class="vdots">⋯</span>' + vdivGridHTML(e, 'r', p) + '</span>' : '';
+      var padEm = ldEmWidth(vmeta.ds) + 0.42;
+      var qRow = '<span class="lqpad" style="width:' + padEm.toFixed(3) + 'em" aria-hidden="true"></span>' + vdivGridHTML(e, 'q', p) + remHTML;
+      var out = html.replace('<span class="vdivslot"></span>', qRow);
       if (e.rem) out = out.replace('<span class="ldiv"', '<span class="ldiv hasrem"');
       return out;
     }
@@ -814,7 +904,7 @@
       return e.w + ' × ' + (e.n || '') + '/' + (e.d || '');
     }
     if (e.ui === 'vdiv') {
-      var q = e.q.join(''), r = e.r.join('');
+      var q = vstrOf(e.q, e.qDots), r = vstrOf(e.r, e.rDots);
       return e.rem ? (q + ' ⋯ ' + r) : q;
     }
     if (e.ui === 'vgrid') return e.cells.join('');
@@ -849,7 +939,7 @@
       return e.w + ' × ' + ((e.n || e.d) ? ((e.n || '?') + '/' + (e.d || '?')) : '');
     }
     if (e.ui === 'vdiv') {
-      var q = e.q.join(''), r = e.r.join('');
+      var q = vstrOf(e.q, e.qDots), r = vstrOf(e.r, e.rDots);
       var qf = ans.k === 'rem' ? numDigitsFormat(q, ans.q) : numDigitsFormat(q, ans.f);
       var rf = e.rem ? numDigitsFormat(r, ans.r) : '';
       return e.rem ? (qf + ' ⋯ ' + rf) : qf;
@@ -899,7 +989,7 @@
   function entryCheck(p, e) {
     var ans = (p && p.ans) || {};
     if (e.ui === 'vdiv') {
-      var q = e.q.join(''), r = e.r.join('');
+      var q = vstrOf(e.q, e.qDots), r = vstrOf(e.r, e.rDots);
       if (!q) return false;
       if (e.rem) return !!r && numDigitsMatch(q, ans.q) && numDigitsMatch(r, ans.r);
       return numDigitsMatch(q, ans.f);
@@ -922,7 +1012,13 @@
     else if (e.ui === 'fracs') { e.items.forEach(function (it) { it.n = ''; it.d = ''; }); e.sel = 0; e.part = 'n'; }
     else if (e.ui === 'mulfrac') { e.stage = 'w'; e.w = ''; e.x = ''; e.n = ''; e.d = ''; e.sel = 'w'; }
     else if (e.ui === 'vgrid') { e.cells = ['', '', '', '', '']; e.sel = e.dir > 0 ? 0 : 4; }
-    else if (e.ui === 'vdiv') { var ql0 = (e.q && e.q.length) ? e.q.length : 5; e.q = []; for (var qi0 = 0; qi0 < ql0; qi0++) e.q.push(''); e.r = ['', '', '']; e.part = 'q'; e.sel = 0; }
+    else if (e.ui === 'vdiv') {
+      var ql0 = (e.q && e.q.length) ? e.q.length : 5;
+      e.q = []; e.qDots = []; for (var qi0 = 0; qi0 < ql0; qi0++) { e.q.push(''); e.qDots.push(false); }
+      e.r = ['', '', '']; e.rDots = [false, false, false]; e.part = 'q';
+      var pcl = (kid.problems && kid.problems[kid.cur]) || null;
+      e.sel = pcl ? vdivStartSel(pcl) : 0;
+    }
     else e.val = '';
   }
   function backEntry(e) {
@@ -960,16 +1056,19 @@
     }
     if (e.ui === 'vgrid') {
       if (e.cells[e.sel]) { e.cells[e.sel] = ''; return; }
-      var stp = e.dir > 0 ? 1 : -1;
+      // v3.10: 입력 방향의 반대쪽에서 마지막으로 쓴 칸을 찾는다(오른쪽→왼쪽 입력이면 오른쪽으로).
+      //        그래야 '13.6'처럼 다 쓰고 커서가 빈 앞칸에 있을 때도 소수점부터 차례로 지워진다.
+      var stp = e.dir > 0 ? -1 : 1;
       for (var q2 = e.sel + stp; q2 >= 0 && q2 < 5; q2 += stp) { if (e.cells[q2]) { e.cells[q2] = ''; e.sel = q2; return; } }
       return;
     }
     if (e.ui === 'vdiv') {
       var arr = e.part === 'q' ? e.q : e.r;
-      if (arr[e.sel]) { arr[e.sel] = ''; return; }
-      for (var s = e.sel - 1; s >= 0; s--) { if (arr[s]) { arr[s] = ''; e.sel = s; return; } }
-      if (e.part === 'q' && e.rem) {
-        for (var s2 = 4; s2 >= 0; s2--) if (e.r[s2]) { e.r[s2] = ''; e.part = 'r'; e.sel = s2; return; }
+      var dots = e.part === 'q' ? e.qDots : e.rDots;
+      if (arr[e.sel]) { arr[e.sel] = ''; if (dots) dots[e.sel] = false; return; }
+      for (var s = e.sel - 1; s >= 0; s--) {
+        if (dots && dots[s]) { dots[s] = false; e.sel = s; return; } // 하나 지우기: 소수점을 먼저 지운다(숫자는 남김)
+        if (arr[s]) { arr[s] = ''; e.sel = s; return; }
       }
       return;
     }
@@ -1014,14 +1113,22 @@
       }
     } else if (e.ui === 'vgrid') {
       var g = document.getElementById('vGrid');
-      if (g) $$('[data-vcell]', g).forEach(function (b, idx) { b.textContent = e.cells[idx] || ''; b.classList.toggle('sel', idx === e.sel); b.classList.toggle('filled', !!e.cells[idx]); });
+      if (g) $$('[data-vcell]', g).forEach(function (b, idx) {
+        var v = e.cells[idx] || '';
+        b.textContent = v; b.classList.toggle('sel', idx === e.sel); b.classList.toggle('filled', !!v);
+        b.classList.toggle('dotcell', v === '.'); // v3.10: 소수점을 누른 칸만 가로 폭을 좁힌다(지우면 복원)
+      });
       updateVLine();
     } else if (e.ui === 'vdiv') {
       $$('#kProb [data-vp]').forEach(function (b) {
         var vp = b.getAttribute('data-vp'), vi = +b.getAttribute('data-vi');
         var arr = vp === 'q' ? e.q : e.r;
+        var dts = vp === 'q' ? e.qDots : e.rDots;
         b.textContent = arr[vi] || ''; b.classList.toggle('sel', e.part === vp && e.sel === vi); b.classList.toggle('filled', !!arr[vi]);
+        var wrp = b.parentNode;
+        if (wrp && wrp.classList && wrp.classList.contains('vqcell')) wrp.classList.toggle('hasdot', !!(dts && dts[vi]));
       });
+      updateVDivLayout(kid.problems[kid.cur], e);
     } else {
       var b0 = document.getElementById('kBlank');
       if (b0) { var val = e.val || ''; b0.textContent = val; b0.classList.toggle('empty', !val); }
@@ -1456,6 +1563,7 @@
     initPen();
     var ce = kid.entries[kid.cur];
     if (ce && ce.ui === 'vgrid') updateVLine();
+    if (ce && ce.ui === 'vdiv') updateVDivLayout(kid.problems[kid.cur], ce);
   }
   function kidPress(key) {
     if (kid.phase !== 'solve' || kid.paused) return;
@@ -1514,11 +1622,22 @@
         refreshBlank(); return;
       }
       if (e.ui === 'vdiv') {
+        // v3.10: 소수점은 새 칸을 차지하지 않고, 방금 쓴 숫자 칸의 오른쪽 아래 모서리(칸 경계)에 붙는다.
         var arrD = e.part === 'q' ? e.q : e.r;
-        if (e.sel < 0 || e.sel >= arrD.length) return;
-        arrD[e.sel] = '.';
-        if (e.sel < arrD.length - 1) e.sel++;
-        refreshBlank(); return;
+        var dotsD = e.part === 'q' ? e.qDots : e.rDots;
+        if (!dotsD || e.sel < 0 || e.sel >= arrD.length) return;
+        if (arrD[e.sel]) { // 커서가 숫자 위에 있으면 그 숫자 뒤에 붙이고 다음 칸으로
+          if (dotsD[e.sel]) return;
+          dotsD[e.sel] = true;
+          if (e.sel < arrD.length - 1) e.sel++;
+          refreshBlank(); return;
+        }
+        var prevD = e.sel - 1; // 커서가 방금 쓴 숫자의 다음 빈 칸이면 그 숫자 뒤에 붙인다
+        if (prevD >= 0 && arrD[prevD] && !dotsD[prevD]) {
+          dotsD[prevD] = true;
+          refreshBlank(); return;
+        }
+        return;
       }
       if (e.ui === 'text' && e.val.length < 40 && (e.val || '').indexOf('%') < 0) { e.val = (e.val || '') + '.'; refreshBlank(); } // 두 빈칸 소수 답(4.4, 4.44)은 '.'이 두 번 필요
       return;
@@ -2665,10 +2784,10 @@
     else if (e.key === 'Delete' || e.key === 'Escape') { kidPress('clear'); e.preventDefault(); }
     else if (e.key === 'Enter') { kidPress('ok'); e.preventDefault(); }
     else if (ent && ent.ui === 'sym' && (e.key === '<' || e.key === '>' || e.key === '=')) { kidPress(e.key); e.preventDefault(); }
-    else if ('.' === e.key || '/' === e.key || ',' === e.key || ':' === e.key) { var ex = MD.extraKeys(p.ans); if (ex.indexOf(e.key) >= 0) { kidPress(e.key); e.preventDefault(); } }
+    else if ('.' === e.key || '/' === e.key || ',' === e.key || ':' === e.key) { var ex = MD.extraKeys(p.ans); if (ex.indexOf(e.key) >= 0 || (e.key === '.' && document.querySelector('#kDotClear .dotkey'))) { kidPress(e.key); e.preventDefault(); } }
   });
   window.addEventListener('resize', function () {
-    if (kid.phase === 'solve') { var e = kid.entries[kid.cur]; if (e && e.ui === 'vgrid') updateVLine(); fitProbWidth(); }
+    if (kid.phase === 'solve') { var e = kid.entries[kid.cur]; if (e && e.ui === 'vgrid') updateVLine(); if (e && e.ui === 'vdiv') updateVDivLayout(kid.problems[kid.cur], e); fitProbWidth(); }
     ensureKidLayout();
   });
   // iOS/iPadOS Safari 두 번 탭 확대·핀치 줌 방지
@@ -2688,17 +2807,31 @@
     window.visualViewport.addEventListener('resize', function () { syncAppHeight(); ensureKidLayout(); });
     window.visualViewport.addEventListener('scroll', syncAppHeight);
   }
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { syncAppHeight(); ensureKidLayout(); syncAutoPull(); } });
-  window.addEventListener('focus', syncAutoPull);
-  window.addEventListener('pageshow', function () { syncAppHeight(); ensureKidLayout(); syncAutoPull(); });
-  window.addEventListener('load', function () { syncAppHeight(); ensureKidLayout(); syncAutoPull(); });
+  // v3.10: 보호자 모드 날짜 변경 시 자동 새 문제지 — 마지막 문제지 날짜(codeDate)와 오늘이 다르면
+  //        어제 문제지 번호를 그대로 쓰지 않고 오늘 새 번호를 뽑아 codeDate를 오늘로 갱신한다.
+  //        (#문제지번호로 직접 불러온 loadCode는 그 순간 codeDate를 오늘로 두어 유지하고, 새 문제지·단계 선택은 오늘 날짜로 갱신)
+  function refreshCodeIfDateChanged() {
+    var td = todayStr();
+    if (S.codeDate === td) return false;
+    S.code = MD.makeCode(S.ci);
+    S.codeDate = td;
+    wsCache = {};
+    save();
+    if (S.mode === 'parent') { try { render(); } catch (e) { } }
+    else { try { updatePrintSheet(); } catch (e) { } }
+    return true;
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { refreshCodeIfDateChanged(); syncAppHeight(); ensureKidLayout(); syncAutoPull(); } });
+  window.addEventListener('focus', function () { refreshCodeIfDateChanged(); syncAutoPull(); });
+  window.addEventListener('pageshow', function () { refreshCodeIfDateChanged(); syncAppHeight(); ensureKidLayout(); syncAutoPull(); });
+  window.addEventListener('load', function () { refreshCodeIfDateChanged(); syncAppHeight(); ensureKidLayout(); syncAutoPull(); });
 
   window.MDApp = {
-    go: function (ci) { stopKidTimer(); S.mode = 'parent'; S.ci = ci; S.code = MD.makeCode(ci); S.view = 'worksheet'; save(); render(); },
-    kid: function (ci) { stopKidTimer(); S.mode = 'kid'; S.ci = ci; S.code = MD.makeCode(ci); save(); kid.phase = 'ready'; kid.res = null; kid.problems = []; kid.entries = []; kid.penDrafts = {}; kid.penCur = null; S.daily = null; render(); },
+    go: function (ci) { stopKidTimer(); S.mode = 'parent'; S.ci = ci; S.code = MD.makeCode(ci); S.codeDate = todayStr(); S.view = 'worksheet'; save(); render(); },
+    kid: function (ci) { stopKidTimer(); S.mode = 'kid'; S.ci = ci; S.code = MD.makeCode(ci); S.codeDate = todayStr(); save(); kid.phase = 'ready'; kid.res = null; kid.problems = []; kid.entries = []; kid.penDrafts = {}; kid.penCur = null; S.daily = null; render(); },
     start: function () { if (kid.phase === 'ready') startAttempt(); },
     list: function () { return FLAT.map(function (f) { return f.ci + '|' + f.grade + '-' + f.sem + '-' + f.ch + '-' + f.no + '|' + f.title + '|' + f.gen; }); },
-    prep: function (ci) { S.ci = ci; S.code = MD.makeCode(ci); save(); updatePrintSheet(); },
+    prep: function (ci) { S.ci = ci; S.code = MD.makeCode(ci); S.codeDate = todayStr(); save(); updatePrintSheet(); },
     answerHTML: function (ci) { var st = stepByCi(ci); var ps = MD.genWorksheet(st.gen, 'PREVIEW' + ci, st.p); return ps.map(function (p) { return answeredProblemHTML(p); }).join('\n'); },
     kidInfo: function () {
       function plainOf(a) {

@@ -187,14 +187,16 @@
   function longDiv(dividend, divisor) {
     var dv = String(dividend), ds = String(divisor);
     var nV = dv.length, nD = ds.length;
+    var nVd = dv.replace(/\./g, '').length; // v3.10: 피제수 숫자 자릿수(소수점 제외) — 몫 칸을 자리별로 1:1 정렬
     var W = LD_CURVE + ldWidth(dv) + LD_OVER;
     var d = 'M' + (W - 0.02).toFixed(3) + ' 0.06 H0.05 C0.33 0.32 0.42 0.76 0.10 1.09';
     var dds = '', cells = '';
     function ldCell(ch) { return ch === '.' ? '<span class="vc dot">.</span>' : '<span class="vc">' + ch + '</span>'; } // v3.9: 소수점은 좁은 칸(vc dot) — 괄호 가로 막대가 숫자 끝까지 닿는다
     for (var i = 0; i < nD; i++) dds += ldCell(ds[i]);
     for (var j = 0; j < nV; j++) cells += ldCell(dv[j]);
-    // 몫 자릿수 힌트를 없애기 위해 자리 폭을 몫 길이로 정하지 않고 고정 슬롯을 둔다 (아이 모드에서 5칸 격자로 바뀜)
-    return '<span class="ldiv" data-nv="' + nV + '"><span class="lq"><span class="vdivslot"></span></span>' +
+    // v3.10: data-dv(피제수)·data-ds(나누는 수)를 담아 아이 모드가 몫 칸을 피제수 자리 위에 정확히 정렬하고
+    //        소수 자리는 피제수 오른쪽 바깥으로 연장할 수 있게 한다.
+    return '<span class="ldiv" data-nv="' + nVd + '" data-dv="' + dv + '" data-ds="' + ds + '"><span class="lq"><span class="vdivslot"></span></span>' +
       '<span class="lbot"><span class="ld">' + dds + '</span>' +
       '<span class="lbrk">' +
       '<svg class="lbrsvg" style="width:' + W.toFixed(3) + 'em;height:' + LD_H.toFixed(2) + 'em" viewBox="0 0 ' + W.toFixed(3) + ' ' + LD_H.toFixed(2) + '" aria-hidden="true">' +
