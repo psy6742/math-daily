@@ -119,16 +119,40 @@
       '<span class="nmk">날짜</span><span class="nmv i2"></span>' +
       '<span class="nmk">시간</span><span class="nmv i3"></span></div>';
   }
+  // v3.11: 인쇄·미리보기(문제지 시트) 전용 변형 — 패드 아이 모드 문제(p.html)는 그대로 둔다.
+  //  · 단위의 합·차(unitsum): 답자리 빈칸 뒤에 붙은 단위(m·cm·시간·분·초·L·mL·kg·g)를 뺀다.
+  //  · 5-2-1(수의 범위와 어림하기): 답자리 네모칸(□)을 뺀다(빈칸 테두리만 지우고 자리는 남긴다).
+  function sheetStripUnits(html) {
+    var h = String(html);
+    var UNITS = '(?:mL|km|cm|kg|mm|m|L|g|시간|분|초)';
+    // 가로셈 답의 단위 칸(<span class="ul">m</span> 등) 제거
+    h = h.replace(/<span class="ul">[^<]*<\/span>/g, '');
+    // 세로셈·가로셈 답의 빈칸 뒤에 바로 붙은 단위(m·cm·시간·분·초·L·mL·kg·g) 제거
+    h = h.replace(new RegExp('(<span class="blank [^"]*"><\\/span>)\\s*' + UNITS, 'g'), '$1');
+    return h;
+  }
+  function sheetClassOf(st) {
+    var cls = 'sheet ' + sizeClass(st) + (isGrid(st) ? ' gridsheet' : '') + (st.gen === 'divShare' ? ' longstep' : '');
+    if (isDrawClock(st)) cls += ' clkdraw'; // v3.11 ② 시계 그리기 인쇄: 빈 시계 최대 크기
+    if (st.gen === 'ladder') cls += ' bdleft'; // v3.11 ⑦ 5-1-2-4·6 인쇄: 거꾸로 나눗셈 왼쪽 여백
+    if (st.grade === 5 && st.sem === 2 && st.ch === 1) cls += ' noqbox'; // v3.11 ⑧ 5-2-1 인쇄: 답자리 □ 제거
+    if (st.gen === 'ratioRate') cls += ' ratio4one'; // v3.11 ⑨ 6-1-4-2 인쇄: 표 머리글 한 줄
+    return cls;
+  }
   function buildSheetHTML(probs, st, code) {
     if (isGrid(st)) {
+      // v3.11 ①: 인쇄용 10×10칸에서 No.·월 일(분 초) 줄을 지우고 이름·날짜·시간 칸을 키운다
       return sheetHeadHTML(st, code) + nameRowHTML() +
-        '<div class="gridhead"><span class="gno">No. ________</span><span>월&nbsp;&nbsp;&nbsp;&nbsp;일&nbsp;&nbsp;&nbsp;&nbsp;(&nbsp;&nbsp;&nbsp;분&nbsp;&nbsp;&nbsp;초)</span></div>' +
         '<div class="gridbody">' + probs[0].html + '</div>';
     }
     var lines = 0; // 세로셈·나눗셈 아래 가로 점선(풀이 줄)은 인쇄하지 않는다
+    var isRoundNoBox = (st.grade === 5 && st.sem === 2 && st.ch === 1);
     var items = probs.map(function (p, i) {
       var wl = '';
-      return '<div class="ws-item"><div class="ws-num">' + (i + 1) + '</div><div class="ws-body">' + p.html + wl + '</div></div>';
+      var ph = String(p.html);
+      if (st.gen === 'unitsum') ph = sheetStripUnits(ph);
+      else if (isRoundNoBox) ph = ph.replace(/class="blank qblank"/g, 'class="blank ansblank"');
+      return '<div class="ws-item"><div class="ws-num">' + (i + 1) + '</div><div class="ws-body">' + ph + wl + '</div></div>';
     }).join('');
     return sheetHeadHTML(st, code) + nameRowHTML() + '<div class="ws-grid">' + items + '</div>';
   }
@@ -140,7 +164,7 @@
   function updatePrintSheet() {
     var st = stepByCi(S.ci);
     var ps = $('#printSheet');
-    ps.className = 'sheet ' + sizeClass(st) + (isGrid(st) ? ' gridsheet' : '') + (st.gen === 'divShare' ? ' longstep' : '');
+    ps.className = sheetClassOf(st);
     ps.innerHTML = buildSheetHTML(getProbs(S.ci, S.code), st, S.code);
     document.body.classList.toggle('gridmode', isGrid(st));
     setPageStyle(isGrid(st));
@@ -200,7 +224,7 @@
       '<section class="card paper-card">' +
       '<div class="pc-head"><span class="setno">#' + S.code + '</span><span class="meta">' + cnt + '</span><button class="smallbtn" id="btnNewCode">🔄 다른 문제지</button></div>' +
       '<div class="actions"><button class="btn-primary" id="btnPrint">🖨️ 문제지만 출력하기</button><button class="btn-secondary" id="btnAnswer">✅ 폰에서 정답 확인</button></div>' +
-      '<div class="paper-shell"><div class="sheet preview-sheet ' + sizeClass(st) + (isGrid(st) ? ' gridsheet' : '') + (st.gen === 'divShare' ? ' longstep' : '') + '" id="sheetPreview">' + sheet + '</div></div>' +
+      '<div class="paper-shell"><div class="' + sheetClassOf(st) + ' preview-sheet" id="sheetPreview">' + sheet + '</div></div>' +
       '<div class="printnote"><span>답 자리는 인쇄용으로 깨끗하게 비워 둬요 · 정답지·풀이는 인쇄되지 않아요</span><span>예전 문제지는 번호 <b>#' + S.code + '</b>로 찾을 수 있어요</span></div>' +
       '</section>' +
       '</div>';
@@ -367,7 +391,7 @@
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
       '<div class="set-block"><h4>🗑️ 전체 기록 초기화</h4><p>연산 달력·단계별 최고 기록·오늘의 도전을 테스트 기록까지 통째로 비워요. 되돌릴 수 없어요.</p>' +
       '<div class="set-row"><button class="sbtn red" id="btnResetAll">전체 기록 초기화</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.10 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 구글 드라이브로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.11 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 구글 드라이브로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
       '</div>'
     );
     var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
@@ -401,7 +425,7 @@
     if (syncReady()) { if (syncTimer) { clearTimeout(syncTimer); syncTimer = 0; } syncFull(true); }
   }
   function exportData() {
-    var payload = { app: 'math-daily', version: 310, exportedAt: new Date().toISOString(), data: S };
+    var payload = { app: 'math-daily', version: 311, exportedAt: new Date().toISOString(), data: S };
     try {
       var blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
       var url = URL.createObjectURL(blob);

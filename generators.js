@@ -119,13 +119,14 @@
   function QT(s) { return '<span class="qtext">' + s + '</span>'; }
   // 화살표 문제 공용 틀 (v3.5): 위 연한 카드에 주어진 식 → 가운데 굵은 ↓ → 아래에 채울 식(1~2줄)
   // 두 줄은 .arows 그리드(화살표 열 + 식 열)로 묶어 → 와 식 기호가 세로로 나란히 정렬된다.
-  function arrowFig(topStr, rowStrs) {
+  // v3.11: noRowArrow=true이면 아래 줄 앞의 → 화살표를 빼고(↓는 유지) 식만 가운데 정렬한다 (3-1-3-1·2·3).
+  function arrowFig(topStr, rowStrs, noRowArrow) {
     var rows = rowStrs.map(function (s) {
-      return '<span class="ar">→</span><span class="aeq">' + renderExpr(s) + '</span>';
+      return (noRowArrow ? '' : '<span class="ar">→</span>') + '<span class="aeq">' + renderExpr(s) + '</span>';
     }).join('');
     return '<span class="arrowfig"><span class="atop">' + E(topStr) + '</span>' +
       '<span class="adown" aria-hidden="true">↓</span>' +
-      '<span class="arows">' + rows + '</span></span>';
+      '<span class="arows' + (noRowArrow ? ' noar' : '') + '">' + rows + '</span></span>';
   }
 
   // ---------- 세로셈 (자릿수 점선 격자) ----------

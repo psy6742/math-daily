@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="일일 연산">
 <meta name="theme-color" content="#2B4067">
-<title>일일 연산 챌린지 v3.10 — 초등 1~6학년 10문제</title>
+<title>일일 연산 챌린지 v3.11 — 초등 1~6학년 10문제</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -1086,6 +1086,24 @@ button.calday:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
 .kprob .vdivgrid.rgrid .vqcell:first-child .vcell:not(.filled){border:2.5px dashed #A8BCD8;background:#EAF2FE;border-radius:7px}
 /* 일반 세로셈(소수 덧·뺄·곱셈): 입력 전엔 모든 칸 동일 크기 → '.'을 누른 칸만 가로 폭을 좁혀 자연스러운 소수점 간격, 지우면 복원 */
 .kprob #vGrid .vcell.dotcell{width:.56em;min-width:.56em;border-radius:7px}
+/* ================= v3.11 ================= */
+/* ① 10×10칸 인쇄 머리말: No.·월 일 줄 제거(HTML) + 이름·날짜·시간 쓰는 칸 키움 */
+.sheet.gridsheet .ws-name{font-size:.82em;margin:.5em 0 .35em}
+.sheet.gridsheet .ws-name .nmv{height:2.5em}
+.sheet.gridsheet .gridbody{margin-top:.28em}
+/* ② 1-2-3-2·2-2-4-2 인쇄: 빈 시계를 다음 문제 칸·시각 글자를 침범하지 않는 최대 크기로 */
+.sheet.clkdraw .ws-item{padding:.14em 0 .1em}
+.sheet.clkdraw .clockwrap{gap:.7em}
+.sheet.clkdraw .ws-body .clock{width:9.2em;height:9.2em}
+#printSheet.clkdraw .ws-item{padding:.16em 0 .12em}
+/* ④ 3-1-3-1·2·3: 아래 줄 → 화살표 제거(↓는 유지) — 아래 식만 가운데 정렬 */
+.arrowfig .arows.noar{grid-template-columns:auto;justify-items:center}
+/* ⑦ 5-1-2-4·6 인쇄: 거꾸로 나눗셈 왼쪽에 공약수 적을 여백 */
+.sheet.bdleft .backdiv{margin-left:1.8em}
+/* ⑨ 6-1-4-2 인쇄: 표 머리글(문장·비교하는 양·기준량·비율(분수)·비율(소수))이 두 줄로 꺾이지 않게 */
+.sheet.ratio4one .qtable.ratio4{font-size:.8em}
+.sheet.ratio4one .qtable.ratio4 th{white-space:nowrap;font-size:.86em;padding:.2em .14em;letter-spacing:-.02em}
+.sheet.ratio4one .qtable.ratio4 td{padding:.24em .2em}
 </style>
 <style id="printPageStyle"></style>
 </head>

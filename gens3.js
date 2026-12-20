@@ -91,7 +91,7 @@
       var ans = A_series([F(b), F(q)], b + ', ' + q, true, '');
       ans.ui = { kind: 'boxes', max: [1, 1], need: [0, 1], join: 'comma' };
       ans.parts = [String(b), String(q)];
-      var html = M.arrowFig(sub, [a + ' ÷ □ = □']);
+      var html = M.arrowFig(sub, [a + ' ÷ □ = □'], true); // v3.11: ↓만 남기고 → 제거
       return P(html, ans, sub + ' → ' + a + ' ÷ ' + b + ' = ' + q);
     });
   };
@@ -356,7 +356,21 @@
   var baseConv = G.unitConv;
   G.unitConv = function (rng, p) {
     var k = p.kind;
-    if (k === 'cmmmix') return baseConv(rng, { kind: rng() < 0.5 ? 'mmcm' : 'cmmm' });
+    if (k === 'cmmmix') {
+      // v3.11: cm↔mm 단순 변환에 더해 cm·mm가 섞인 변환(1cm 5mm = □mm, 25mm = □cm □mm)을 랜덤 출제
+      var cm0 = ri(rng, 1, 4);
+      if (cm0 === 4) return baseConv(rng, { kind: 'mmcm' });
+      if (cm0 === 3) return baseConv(rng, { kind: 'cmmm' });
+      var cmv2 = ri(rng, 1, 9), mmv2 = ri(rng, 1, 9);
+      var tot2 = cmv2 * 10 + mmv2;
+      if (cm0 === 1) {
+        return intP(E(cmv2 + ' cm ' + mmv2 + ' mm = □ mm'), tot2, cmv2 + ' cm ' + mmv2 + ' mm = ' + tot2 + ' mm');
+      }
+      var ansC = A_series([F(cmv2), F(mmv2)], cmv2 + ', ' + mmv2, true, '');
+      ansC.ui = { kind: 'boxes', max: [1, 2], need: [0, 1], join: 'comma' };
+      ansC.parts = [String(cmv2), String(mmv2)];
+      return P(E(tot2 + ' mm = □cm □mm'), ansC, tot2 + ' mm = ' + cmv2 + ' cm ' + mmv2 + ' mm');
+    }
     if (k === 'mkmmix') {
       // 3-1 5단원 2) m를 km로, km를 m로 바꾸기 — 잠수네 수준의 복합 단위 변환 (v3.5)
       // 5065m = □km □m, 8400m = □km □m, 2km 523m = □m, 5km 20m = □m — 초과 단위 금지 (m 1~999)

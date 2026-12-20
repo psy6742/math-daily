@@ -569,14 +569,14 @@
       var s = a * b;
       if (p.dir === 'div') {
         var facts = [[s, a, b], [s, b, a]];
-        var html = M.arrowFig(a + ' × ' + b + ' = ' + s, ['□ ÷ □ = □', '□ ÷ □ = □']);
+        var html = M.arrowFig(a + ' × ' + b + ' = ' + s, ['□ ÷ □ = □', '□ ÷ □ = □'], true);
         var ans = M.A_custom(relRowsCheck(facts), facts[0].join(', ') + ', ' + facts[1].join(', '), '');
         ans.ui = { kind: 'boxes', max: [2, 1, 1, 2, 1, 1], need: [0, 1, 2, 3, 4, 5], join: 'comma' };
         ans.parts = [String(s), String(a), String(b), String(s), String(b), String(a)];
         return P(html, ans, a + ' × ' + b + ' = ' + s + ' → ' + s + ' ÷ ' + a + ' = ' + b + ', ' + s + ' ÷ ' + b + ' = ' + a);
       }
       var f2 = [[a, b, s], [b, a, s]];
-      var html2 = M.arrowFig(s + ' ÷ ' + a + ' = ' + b, ['□ × □ = □', '□ × □ = □']);
+      var html2 = M.arrowFig(s + ' ÷ ' + a + ' = ' + b, ['□ × □ = □', '□ × □ = □'], true);
       var ans2 = M.A_custom(relRowsCheck(f2), f2[0].join(', ') + ', ' + f2[1].join(', '), '');
       ans2.ui = { kind: 'boxes', max: [1, 1, 2, 1, 1, 2], need: [0, 1, 2, 3, 4, 5], join: 'comma' };
       ans2.parts = [String(a), String(b), String(s), String(b), String(a), String(s)];
