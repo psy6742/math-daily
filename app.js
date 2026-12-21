@@ -37,8 +37,65 @@
 
   // ---------- 저장 ----------
   var STORE_KEY = 'mathDaily.v3';
+  // v3.13: 아이별 기록 — children[{id,name,tone}] + kidData[id] = { history, records, passCounts, goalSec, goalHits, daily, updatedAt, goalAt }
+  //        기존 단일 기록(history·records·passCounts·goalSec·daily)은 첫 번째 아이(아이 1)로 무손실 이관한다.
   function defaultState() {
-    return { mode: null, modeAuto: true, ci: 0, code: '', codeDate: '', view: 'worksheet', records: {}, daily: null, history: {}, passCounts: {}, goalSec: 0, pin: '', recent: [], clearedAt: 0 };
+    return { mode: null, modeAuto: true, ci: 0, code: '', codeDate: '', view: 'worksheet', pin: '', recent: [], clearedAt: 0, children: [], activeKidId: '', kidData: {} };
+  }
+  function emptyKidData() { return { history: {}, records: {}, passCounts: {}, goalSec: 0, goalHits: 0, daily: null, updatedAt: 0, goalAt: 0 }; }
+  function objOr(v) { return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; }
+  function normKidData(d) {
+    var src = (d && typeof d === 'object' && !Array.isArray(d)) ? d : {};
+    var out = emptyKidData();
+    out.history = objOr(src.history);
+    out.records = objOr(src.records);
+    out.passCounts = objOr(src.passCounts);
+    var gs = Number(src.goalSec); out.goalSec = (isFinite(gs) && gs > 0) ? gs : 0;
+    var gh = Number(src.goalHits); out.goalHits = (isFinite(gh) && gh > 0) ? Math.floor(gh) : 0;
+    out.daily = (src.daily && typeof src.daily === 'object') ? src.daily : null;
+    out.updatedAt = Number(src.updatedAt) || 0;
+    out.goalAt = Number(src.goalAt) || 0;
+    return out;
+  }
+  // children 이 없던(v3.12 이하) 저장이면 legacy(=기존 저장 객체)의 단일 기록을 아이 1(k1)로 그대로 옮긴다.
+  function normalizeKids(s, legacy) {
+    var l = (legacy && typeof legacy === 'object') ? legacy : null;
+    if (!s.kidData || typeof s.kidData !== 'object' || Array.isArray(s.kidData)) s.kidData = {};
+    var arr = Array.isArray(s.children) ? s.children : [];
+    var seen = {}, list = [];
+    arr.forEach(function (k) {
+      if (!k || typeof k !== 'object') return;
+      var id = String(k.id || '').trim(); if (!id || seen[id]) return; seen[id] = 1;
+      var nm = String(k.name == null ? '' : k.name).trim();
+      if (!nm) nm = '아이 ' + (list.length + 1);
+      var tone = (list.length === 0) ? 'navy' : (list.length === 1 ? 'orange' : (k.tone === 'orange' ? 'orange' : 'navy'));
+      list.push({ id: id, name: nm.slice(0, 12), tone: tone });
+    });
+    var nd = {};
+    list.forEach(function (k, i) {
+      var src = s.kidData[k.id];
+      if (!src && i === 0 && l) src = l;
+      nd[k.id] = normKidData(src);
+    });
+    if (!list.length) {
+      list = [{ id: 'k1', name: '아이 1', tone: 'navy' }];
+      nd = { k1: normKidData(s.kidData.k1 || l || null) };
+    }
+    s.children = list; s.kidData = nd;
+    if (!s.activeKidId || !list.some(function (k) { return k.id === s.activeKidId; })) s.activeKidId = list[0].id;
+    return s;
+  }
+  // S.history · S.records · S.passCounts · S.goalSec · S.goalHits · S.daily 는 지금 고른 아이(activeKidId)의 기록을 가리킨다.
+  var KID_DATA_KEYS = ['history', 'records', 'passCounts', 'goalSec', 'goalHits', 'daily'];
+  function defineKidAccessors(s) {
+    KID_DATA_KEYS.forEach(function (key) {
+      Object.defineProperty(s, key, {
+        get: function () { var d = s.kidData[s.activeKidId]; if (!d) { d = emptyKidData(); s.kidData[s.activeKidId] = d; } return d[key]; },
+        set: function (v) { var d = s.kidData[s.activeKidId]; if (!d) { d = emptyKidData(); s.kidData[s.activeKidId] = d; } d[key] = v; },
+        enumerable: false, configurable: true
+      });
+    });
+    return s;
   }
   // v3.6: 아이패드 첫 진입 — 화면 폭(window.innerWidth)은 PWA 첫 프레임·세로 상태에서 잠깐 작게(820 등) 보고될 수 있다.
   // 기기 자체의 큰 화면(가로/세로 상관없이 가장 긴 변 ≥ 900)으로 기기를 판별해 모드를 정한다.
@@ -49,13 +106,22 @@
   }
   function loadState() {
     var s = defaultState();
+    var legacy = null;
     try {
       var raw = localStorage.getItem(STORE_KEY);
-      if (raw) { var d = JSON.parse(raw); if (d && typeof d === 'object') { for (var k in s) if (k in d) s[k] = d[k]; } }
+      if (raw) {
+        var d = JSON.parse(raw);
+        if (d && typeof d === 'object') {
+          for (var k in s) if (k in d) s[k] = d[k];
+          if (!Array.isArray(d.children) || !d.children.length) legacy = d; // v3.12 이하 단일 기록
+        }
+      }
       if (!raw) { // v2 기록은 최고 기록만 참고하지 않고 새로 시작
         localStorage.removeItem('mathDaily.v1');
       }
     } catch (e) { }
+    normalizeKids(s, legacy);
+    defineKidAccessors(s);
     if (typeof s.ci !== 'number' || s.ci < 0 || s.ci >= FLAT.length) s.ci = 0;
     // v3.10: 마지막 문제지 날짜(codeDate)를 기기에 함께 저장 — 날짜가 바뀌면 어제 문제지 번호를 그대로 쓰지 않고 오늘 새 번호를 뽑는다.
     var td0 = todayStr();
@@ -63,10 +129,6 @@
     if (!s.code || !cp0 || cp0.ci !== s.ci) { s.code = MD.makeCode(s.ci); s.codeDate = td0; }
     else if (s.codeDate !== td0) { s.code = MD.makeCode(s.ci); s.codeDate = td0; }
     if (typeof s.codeDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.codeDate)) s.codeDate = td0;
-    if (!s.records || typeof s.records !== 'object') s.records = {};
-    if (!s.history || typeof s.history !== 'object') s.history = {};
-    if (!s.passCounts || typeof s.passCounts !== 'object' || Array.isArray(s.passCounts)) s.passCounts = {};
-    if (typeof s.goalSec !== 'number' || !isFinite(s.goalSec) || s.goalSec < 0) s.goalSec = 0;
     if (!Array.isArray(s.recent)) s.recent = [];
     // modeAuto(자동으로 정한 모드)는 아이패드 큰 화면이면 아이 모드, 폰이면 보호자 모드로 — 첫 프레임 폭에 흔들리지 않는다.
     // 보호자/아이가 직접 모드를 고른 뒤에는 modeAuto=false로 두어 그 선택을 지킨다.
@@ -78,6 +140,65 @@
   var S = loadState();
   function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { } }
   save();
+
+  // ---------- 아이별 기록 도우미 (v3.13) ----------
+  function kidById(id) { for (var i = 0; i < S.children.length; i++) if (S.children[i].id === id) return S.children[i]; return null; }
+  function activeKid() { return kidById(S.activeKidId) || S.children[0]; }
+  function kidNumOf(id) { for (var i = 0; i < S.children.length; i++) if (S.children[i].id === id) return i + 1; return 1; }
+  function kidDataOf(id) { if (!S.kidData[id] || typeof S.kidData[id] !== 'object') S.kidData[id] = emptyKidData(); return S.kidData[id]; }
+  function kidPassCountOf(id, ci) { var key = passKeyCi(ci); var d = S.kidData[id]; var n = (d && d.passCounts) ? Number(d.passCounts[key]) : 0; return (isFinite(n) && n > 0) ? n : 0; }
+  function kidBestOf(id, ci) { var d = S.kidData[id]; var b = (d && d.records) ? d.records[passKeyCi(ci)] : null; var ms = b ? Number(b.ms) : 0; return (isFinite(ms) && ms > 0) ? ms : null; }
+  function kidMonthDays(id, y, mo) {
+    var h = (S.kidData[id] && S.kidData[id].history) ? S.kidData[id].history : {};
+    var pre = y + '-' + String(mo + 1).padStart(2, '0') + '-'; var n = 0;
+    Object.keys(h).forEach(function (k) { if (k.indexOf(pre) === 0 && historyAttemptOf(h[k])) n++; });
+    return n;
+  }
+  function kidSemPassSum(id, grade, sem) {
+    var d = S.kidData[id]; if (!d) return 0;
+    var pre = grade + ':' + sem + ':'; var sum = 0;
+    Object.keys(d.passCounts || {}).forEach(function (k) { if (k.indexOf(pre) === 0) sum += Math.max(0, Number(d.passCounts[k]) || 0); });
+    return sum;
+  }
+  function fmtBestKo(ms) { var sec = Math.max(1, Math.round(ms / 1000)); var m = Math.floor(sec / 60), s = sec % 60; return m ? (m + '분 ' + String(s).padStart(2, '0') + '초') : (s + '초'); }
+  function goalLabelOf(sec) { var mm = { 0: '목표 없음', 30: '30초', 60: '1분', 90: '1분 30초', 120: '2분', 180: '3분', 300: '5분' }; return mm.hasOwnProperty(sec) ? mm[sec] : fmtGoal(sec); }
+  function kidProgressOf(id) {
+    var st = stepByCi(S.ci); var d = kidDataOf(id); var total = 0, done = 0;
+    FLAT.forEach(function (f) {
+      if (f.grade === st.grade && f.sem === st.sem) { total++; if (Number(d.passCounts[passKeyCi(f.ci)]) > 0) done++; }
+    });
+    return { done: done, total: total, pct: total ? Math.round(done / total * 100) : 0, label: st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') };
+  }
+  function kidSummaryText(id) {
+    var now = new Date(); var best = kidBestOf(id, S.ci);
+    return '이번 달 ' + kidMonthDays(id, now.getFullYear(), now.getMonth()) + '일 · 통과 ' + kidPassCountOf(id, S.ci) + '회 · 최고 ' + (best ? fmtBestKo(best) : '—');
+  }
+  function nextKidTone() { return (S.children.length % 2 === 0) ? 'navy' : 'orange'; }
+  function nextKidName() {
+    var used = {}; S.children.forEach(function (k) { used[k.name] = 1; });
+    for (var n = 1; n < 200; n++) { var nm = '아이 ' + n; if (!used[nm]) return nm; }
+    return '아이 ' + (S.children.length + 1);
+  }
+  function newKidId() {
+    var id;
+    do { id = 'k' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36); } while (kidById(id) || S.kidData[id]);
+    return id;
+  }
+  function addKid() {
+    var k = { id: newKidId(), name: nextKidName(), tone: nextKidTone() };
+    S.children.push(k); S.kidData[k.id] = emptyKidData();
+    S.activeKidId = k.id;
+    save(); syncTouch();
+    return k;
+  }
+  function renameKid(id, name) {
+    var k = kidById(id); if (!k) return false;
+    var nm = String(name == null ? '' : name).trim().replace(/\s+/g, ' ').slice(0, 12);
+    if (!nm || nm === k.name) return false;
+    k.name = nm; kidDataOf(id).updatedAt = Date.now();
+    save(); syncTouch();
+    return true;
+  }
 
   function todayStr(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function fmtTime(ms) { ms = Math.max(0, Math.round(ms)); var m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000), t = Math.floor((ms % 1000) / 100); return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + t; }
@@ -192,6 +313,9 @@
       if (pk && pk.onPick) { renderDateRecordModal(); } else closeModal();
       return;
     }
+    if ($('#rkName', root)) { // v3.13: 이름 바꾸기 모달 — 닫으면 원래 화면/모달로 복귀
+      var rkc = $('#rkCancel', root); if (rkc) { rkc.click(); return; }
+    }
     closeModal();
   }
   function openModal(inner, centered) {
@@ -216,7 +340,7 @@
     return '<div class="ph-body">' +
       '<section class="selbar">' +
       '<div class="sb-top"><span class="sg"><b>' + st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') + '</b> · ' + esc(st.chLabel) + '</span>' +
-      (passCountCi(S.ci) > 0 ? '<span class="sb-pass">🏆 통과 ' + passCountCi(S.ci) + '회</span>' : '') +
+      (passCountCi(S.ci) > 0 ? '<span class="sb-pass">🏆 ' + esc(activeKid().name) + ' · 통과 ' + passCountCi(S.ci) + '회</span>' : '') +
       '<button class="chgbtn" id="btnPick">바꾸기 <span>▾</span></button></div>' +
       '<div class="st"><em>' + st.no + ')</em>' + esc(st.title) + '</div>' +
       '<div class="si">' + esc(st.ins) + '</div>' +
@@ -338,8 +462,8 @@
       recordDailyHistory();
       S.ci = ci; S.code = MD.makeCode(ci); S.codeDate = todayStr(); S.view = 'worksheet'; ansErr = ''; S.daily = null;
       kid.phase = 'ready'; kid.res = null; kid.problems = []; kid.paused = false; kid.done = []; kid.editing = false; kid.returnTo = null;
-      kid.penDrafts = {}; kid.penCur = null;
-      save(); closeModal(); render(); return;
+      kid.penDrafts = {}; kid.penCur = null; kid.calOpen = false;
+      resetCalView(); save(); closeModal(); render(); return;
     }
     S.ci = ci; S.code = MD.makeCode(ci); S.codeDate = todayStr(); S.view = 'worksheet'; ansErr = ''; save(); closeModal(); render();
   }
@@ -378,7 +502,7 @@
       '<div class="set-block"><h4>💾 기록 백업 (내보내기 · 불러오기)</h4><p>연산 달력과 최고 기록이 들어 있어요. 이름·전화번호 같은 개인정보는 아무것도 저장하지 않아요.</p>' +
       '<div class="set-row"><button class="sbtn green" id="btnExport">⬇️ 내보내기</button><button class="sbtn" id="btnImport">⬆️ 불러오기</button><input type="file" id="importFile" accept=".json,application/json,text/plain" hidden></div></div>' +
       '<div class="set-block" id="syncBlock"><h4>☁️ 폰 · 아이패드 자동 동기화</h4>' +
-      '<p>연산 달력, 단계별 최고 기록, 차시별 1차 통과 횟수를 두 기기에서 합쳐요. 변경 후 2초 뒤 자동으로 올리고, 앱을 열거나 다시 볼 때 내려받아 병합해요.</p>' +
+      '<p>아이별 연산 달력, 단계별 최고 기록, 차시별 1차 통과 횟수, 목표 시간을 두 기기에서 아이 id 기준으로 합쳐요. 변경 후 2초 뒤 자동으로 올리고, 앱을 열거나 다시 볼 때 내려받아 병합해요.</p>' +
       '<div class="set-row" style="flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:6px">' +
       '<input type="url" class="sync-url" id="syncUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false" inputmode="url">' +
       '<div class="set-row" style="flex-wrap:nowrap"><input type="password" class="sync-code" id="syncCode" placeholder="백업 코드" autocomplete="new-password" spellcheck="false"><button class="sbtn green" type="button" id="btnSyncCheck">연결 확인</button></div>' +
@@ -391,7 +515,7 @@
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
       '<div class="set-block"><h4>🗑️ 전체 기록 초기화</h4><p>연산 달력·단계별 최고 기록·오늘의 도전을 테스트 기록까지 통째로 비워요. 되돌릴 수 없어요.</p>' +
       '<div class="set-row"><button class="sbtn red" id="btnResetAll">전체 기록 초기화</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.12 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 구글 드라이브로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.13 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 구글 드라이브로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
       '</div>'
     );
     var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
@@ -414,8 +538,10 @@
     bindSyncSettings();
   }
   // v3.8: 전체 기록 초기화 — history·records·daily 등을 통째로 비우고, 동기화 중이면 clearedAt을 올려 초기화 상태가 백업에도 반영되게 한다
+  // v3.13: 아이 목록(이름)은 두고 모든 아이의 기록만 비운다.
   function clearAllRecords() {
-    S.history = {}; S.records = {}; S.passCounts = {}; S.daily = null; S.recent = []; S.clearedAt = Date.now();
+    S.children.forEach(function (k) { var d = kidDataOf(k.id); d.history = {}; d.records = {}; d.passCounts = {}; d.daily = null; d.goalHits = 0; });
+    S.daily = null; S.recent = []; S.clearedAt = Date.now();
     save();
     stopKidTimer(); kid.phase = 'ready'; kid.res = null; kid.problems = []; kid.entries = []; kid.done = [];
     kid.editing = false; kid.returnTo = null; kid.paused = false; kid.pausedElapsed = 0; kid.pen = false; kid.penErase = false;
@@ -425,7 +551,7 @@
     if (syncReady()) { if (syncTimer) { clearTimeout(syncTimer); syncTimer = 0; } syncFull(true); }
   }
   function exportData() {
-    var payload = { app: 'math-daily', version: 312, exportedAt: new Date().toISOString(), data: S };
+    var payload = { app: 'math-daily', version: 313, exportedAt: new Date().toISOString(), data: S };
     try {
       var blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
       var url = URL.createObjectURL(blob);
@@ -439,19 +565,18 @@
     var obj;
     try { obj = JSON.parse(text); } catch (e) { showToast('파일을 읽을 수 없어요 (JSON 아님)'); return; }
     var d = obj && obj.data ? obj.data : obj;
-    if (!d || typeof d !== 'object' || !('records' in d || 'ci' in d || 'daily' in d)) { showToast('일일 연산 기록 파일이 아니에요'); return; }
+    if (!d || typeof d !== 'object' || !('children' in d || 'kidData' in d || 'records' in d || 'ci' in d || 'daily' in d)) { showToast('일일 연산 기록 파일이 아니에요'); return; }
     if (!window.confirm('지금 기기의 기록을 가져온 기록으로 덮어쓸까요?')) return;
     var ns = defaultState();
     for (var k in ns) if (k in d) ns[k] = d[k];
+    var legacy = (!Array.isArray(d.children) || !d.children.length) ? d : null;
+    normalizeKids(ns, legacy);
+    defineKidAccessors(ns);
     if (typeof ns.ci !== 'number' || ns.ci < 0 || ns.ci >= FLAT.length) ns.ci = 0;
     if (!ns.code || !MD.parseCode(ns.code) || MD.parseCode(ns.code).ci !== ns.ci) { ns.code = MD.makeCode(ns.ci); ns.codeDate = todayStr(); }
     else if (ns.codeDate !== todayStr()) { ns.code = MD.makeCode(ns.ci); ns.codeDate = todayStr(); }
     if (typeof ns.codeDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(ns.codeDate)) ns.codeDate = todayStr();
     if (typeof ns.pin !== 'string') ns.pin = '';
-    if (!ns.records || typeof ns.records !== 'object') ns.records = {};
-    if (!ns.history || typeof ns.history !== 'object') ns.history = {};
-    if (!ns.passCounts || typeof ns.passCounts !== 'object' || Array.isArray(ns.passCounts)) ns.passCounts = {};
-    if (typeof ns.goalSec !== 'number' || !isFinite(ns.goalSec) || ns.goalSec < 0) ns.goalSec = 0;
     if (!Array.isArray(ns.recent)) ns.recent = [];
     if (typeof ns.clearedAt !== 'number' || !isFinite(ns.clearedAt)) ns.clearedAt = 0;
     if (ns.mode !== 'parent' && ns.mode !== 'kid') ns.mode = S.mode;
@@ -471,14 +596,34 @@
     phase: 'ready', cur: 0, problems: [], entries: [], timerStart: 0, timerId: null, pen: false, penErase: false,
     penDrafts: {}, penCur: null,
     grid: null, gridSel: -1, clock: null, clockTouched: false, clockAnswers: [], clockDrafts: [], res: null,
-    done: [], editing: false, returnTo: null, paused: false, pausedElapsed: 0
+    done: [], editing: false, returnTo: null, paused: false, pausedElapsed: 0, calOpen: false
   };
   var calView = null;
   function resetCalView() { var n = new Date(); calView = new Date(n.getFullYear(), n.getMonth(), 1); }
   function kidDoneCount() { var n = 0; for (var i = 0; i < 10; i++) if (kid.done && kid.done[i]) n++; return n; }
   function firstUnsolved() { for (var i = 0; i < 10; i++) if (!(kid.done && kid.done[i])) return i; return -1; }
   function elapsedNow() { return kid.paused ? Math.max(0, kid.pausedElapsed) : Math.max(0, performance.now() - kid.timerStart); }
-  function enterKidMode() { S.mode = 'kid'; S.modeAuto = false; kid.phase = 'ready'; kid.problems = []; kid.res = null; kid.paused = false; kid.penDrafts = {}; kid.penCur = null; stopKidTimer(); resetCalView(); save(); render(); }
+  function resetKidAttemptForSwitch() {
+    stopKidTimer();
+    kid.phase = 'ready'; kid.res = null; kid.problems = []; kid.entries = []; kid.done = [];
+    kid.editing = false; kid.returnTo = null; kid.paused = false; kid.pausedElapsed = 0;
+    kid.pen = false; kid.penErase = false; kid.penDrafts = {}; kid.penCur = null;
+    kid.cur = 0; kid.grid = null; kid.clock = null; kid.clockAnswers = []; kid.clockDrafts = [];
+    kid.calOpen = false;
+  }
+  // v3.13: 아이 전환 — 풀이 중이면 확인 뒤 지금까지의 날짜 기록만 남기고 새 아이 화면으로.
+  function switchKid(id) {
+    if (!id || id === S.activeKidId) return false;
+    if (!kidById(id)) return false;
+    if (S.mode === 'kid' && kid.phase === 'solve') {
+      if (!window.confirm('풀이 중이에요. 아이를 바꾸면 지금 도전은 끝나요. 바꿀까요?')) return false;
+      recordDailyHistory();
+    }
+    if (S.mode === 'kid') resetKidAttemptForSwitch();
+    S.activeKidId = id; resetCalView(); save();
+    return true;
+  }
+  function enterKidMode() { S.mode = 'kid'; S.modeAuto = false; kid.calOpen = false; kid.phase = 'ready'; kid.problems = []; kid.res = null; kid.paused = false; kid.penDrafts = {}; kid.penCur = null; stopKidTimer(); resetCalView(); save(); render(); }
   function enterParentMode() { stopKidTimer(); kid.paused = false; S.mode = 'parent'; S.modeAuto = false; save(); render(); }
   // 날짜별 기록 한 칸 → 끝낸 차수(1~3), 없으면 0. 삭제 표시(deleted)는 없는 기록으로 본다.
   function historyAttemptOf(rec) {
@@ -564,6 +709,7 @@
       if (!kid.timerId && !kid.paused) kid.timerId = setInterval(tickTimer, 100);
       return;
     }
+    if (kid.calOpen) { renderKidCalendar(); return; }
     if (kid.phase === 'result' && kid.res) { renderKidResult(); return; }
     var keepCal = calView;
     enterKidView();
@@ -585,6 +731,7 @@
   function enterKidView() {
     ensureDaily();
     stopKidTimer();
+    if (kid.calOpen) { renderKidCalendar(); return; }
     resetCalView();
     if (S.daily.results.length >= S.daily.attempt) { kid.phase = 'result'; renderKidResult(); }
     else { kid.phase = 'ready'; kid.res = null; renderKidReady(); }
@@ -1257,37 +1404,169 @@
     return { html: plain, even: 0 };
   }
 
-  // ---------- 아이 모드 문제 화면 ----------
-  function kidHeaderHTML(resMs) {
-    var st = stepByCi(S.ci), best = S.records[stageKey()];
-    var res = S.daily.results, att = S.daily.attempt;
-    var stage = '';
-    [1, 2, 3].forEach(function (n) {
-      if (n > 1) stage += '<span class="arrow">→</span>';
-      var r = res[n - 1], cls = '';
-      if (r && (r.ok || r.fixed)) cls = ' ok';
-      else if (n === att && (kid.phase === 'solve' || kid.phase === 'ready') && !S.daily.done) cls = ' cur';
-      var inner = (r ? (r.ok || r.fixed ? '✓ ' : '· ') : '') + n + '차';
-      if (n === 3) inner += ' <small style="font-weight:700;opacity:.8">마지막</small>';
-      if (r) inner += ' <small style="font-weight:700;opacity:.85">' + (r.ok ? (r.fixed ? '만점*' : '10/10') : r.correct + '/' + r.total) + '</small>';
-      stage += '<span class="st' + cls + '">' + inner + '</span>';
+  // ---------- 아이별 선택 UI (v3.13) ----------
+  function avHTML(k) { return '<i class="av' + (k.tone === 'orange' ? ' orange' : '') + '">' + kidNumOf(k.id) + '</i>'; }
+  function kidChipHTML() {
+    var k = activeKid(); if (!k) return '';
+    return '<button type="button" class="kidchip' + (k.tone === 'orange' ? ' tone-orange' : '') + '" id="btnKidChip" title="아이 바꾸기">' +
+      avHTML(k) + '<span>' + esc(k.name) + '</span><b>바꾸기 ▾</b></button>';
+  }
+  // 패드 아이 모드 — 시작(대기)·기록/달력용 아이 선택 카드 바
+  function kidBarHTML(mode) {
+    var k = activeKid(), n = S.children.length;
+    var cards = S.children.map(function (kid) {
+      var on = kid.id === k.id;
+      return '<button type="button" class="kidcard' + (on ? ' on' : '') + '" data-kid-select="' + esc(kid.id) + '" aria-pressed="' + on + '" title="' + (on ? '이름 바꾸기' : '이 아이로 바꾸기') + '">' +
+        avHTML(kid) +
+        '<span class="kc-txt"><b>' + esc(kid.name) + '</b><small>' + esc(kidSummaryText(kid.id)) + '</small></span>' +
+        '<span class="kc-mark">' + (on ? '✓' : '›') + '</span></button>';
+    }).join('');
+    var add = '<button type="button" class="kidcard add" data-kid-add="1"><i class="av add">＋</i><span class="kc-txt"><b>+ 아이 추가</b><small>새 기록 만들기</small></span></button>';
+    var title = mode === 'cal' ? '아이별 기록' : '아이 선택';
+    var sub = mode === 'cal' ? '고른 아이의 연산 달력과 통계만 보여요 · 아이마다 따로 저장' : '아이마다 최고 기록 · 목표 시간 · 1차 통과 횟수 · 달력이 따로 저장돼요';
+    return '<div class="kidbar" data-tone="' + k.tone + '"><div class="kb-head"><span class="kb-title">' + title + '</span><span class="kb-sub">' + sub + '</span></div>' +
+      '<div class="kb-row" style="grid-template-columns:repeat(' + n + ',minmax(0,1fr)) minmax(150px,.62fr)">' + cards + add + '</div></div>';
+  }
+  function bindKidBar(root) {
+    $$('[data-kid-select]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-kid-select');
+        if (id === S.activeKidId) {
+          openRenameKid(id, function () { closeModal(); if (kid.calOpen) renderKidCalendar(); else renderKidReady(); });
+          return;
+        }
+        var wasCal = !!kid.calOpen;
+        if (switchKid(id)) {
+          if (S.mode === 'kid') {
+            if (wasCal) { kid.calOpen = true; renderKidCalendar(); } else render();
+          }
+        }
+      });
     });
+    $$('[data-kid-add]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var nk = addKid();
+        showToast(nk.name + '를 추가했어요 · 이름을 바꾸려면 고른 카드를 한 번 더 눌러요');
+        if (S.mode === 'kid') { if (kid.calOpen) renderKidCalendar(); else render(); }
+      });
+    });
+  }
+  // 폰 달력·기록 팝업 안의 아이 선택 칩
+  function kidChipsHTML() {
+    var k = activeKid(), now = new Date(), n = S.children.length;
+    var chips = S.children.map(function (kid) {
+      var on = kid.id === k.id;
+      return '<button type="button" class="kchip' + (on ? ' on' : '') + '" data-kid-select="' + esc(kid.id) + '" aria-pressed="' + on + '" title="' + (on ? '이름 바꾸기' : '이 아이로 바꾸기') + '">' +
+        avHTML(kid) + '<span><b>' + esc(kid.name) + '</b><small>이번 달 ' + kidMonthDays(kid.id, now.getFullYear(), now.getMonth()) + '일</small></span></button>';
+    }).join('');
+    var add = '<button type="button" class="kchip add" data-kid-add="1"><i class="av add">＋</i><span><b>추가</b><small>새 아이</small></span></button>';
+    return '<div class="kchips" data-tone="' + k.tone + '" style="grid-template-columns:repeat(' + n + ',minmax(0,1fr)) auto">' + chips + add + '</div>';
+  }
+  function bindKidChips(root, onChange) {
+    if (!root) return;
+    $$('.kchips [data-kid-select]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-kid-select');
+        if (id === S.activeKidId) { openRenameKid(id, onChange); return; }
+        if (switchKid(id)) {
+          if (S.mode === 'parent') renderParent();
+          if (onChange) onChange();
+        }
+      });
+    });
+    $$('.kchips [data-kid-add]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var nk = addKid();
+        if (S.mode === 'parent') renderParent();
+        if (onChange) onChange();
+        showToast(nk.name + '를 추가했어요');
+      });
+    });
+  }
+  var renameCb = null;
+  function openRenameKid(id, onDone) {
+    var k = kidById(id); if (!k) return;
+    renameCb = onDone || null;
+    openModal(
+      '<div class="sm-grab"></div>' +
+      '<div class="sm-head"><h3>✏️ 아이 이름 바꾸기</h3><button type="button" class="sm-close" id="rkClose" aria-label="닫기">✕</button></div>' +
+      '<div class="sm-body"><div class="sm-sec"><div class="lbl"><span>아이 이름</span><em>이름을 바꿔도 기록은 그대로 이어져요</em></div>' +
+      '<input type="text" class="rk-input" id="rkName" maxlength="12" value="' + esc(k.name) + '" placeholder="아이 이름" autocomplete="off" spellcheck="false">' +
+      '<div class="rk-hint">지금 고른 아이: ' + esc(k.name) + ' · 최대 12글자 · 이름을 바꿔도 아이 id가 같아 기록·동기화가 그대로 이어져요</div></div></div>' +
+      '<div class="sm-foot"><span class="note">기록은 아이마다 따로 저장돼요</span><button type="button" class="btn" id="rkCancel">취소</button><button type="button" class="btn primary" id="rkSave">저장</button></div>'
+    );
+    var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
+    var back = $('#modalRoot .modal-back'); if (back) back.classList.add('sheetback');
+    if (window.innerWidth >= 900) { if (mEl) mEl.classList.add('center'); if (back) back.classList.add('center'); }
+    var inp = $('#rkName'); try { inp.focus(); inp.select(); } catch (e) { }
+    function finish(save) {
+      if (save && inp) {
+        var raw = inp.value, nm = String(raw == null ? '' : raw).trim();
+        if (!nm) { showToast('이름을 입력해 주세요'); return; }
+        if (nm !== k.name && renameKid(id, nm)) showToast('이름을 바꿨어요');
+      }
+      var cb = renameCb; renameCb = null;
+      if (cb) cb(); else closeModal();
+    }
+    $('#rkClose').addEventListener('click', function () { finish(false); });
+    $('#rkCancel').addEventListener('click', function () { finish(false); });
+    $('#rkSave').addEventListener('click', function () { finish(true); });
+    if (inp) inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); finish(true); } });
+  }
+  function onKidChipClick() {
+    if (S.children.length < 2) { showToast('아직 아이가 한 명이에요 · ＋ 아이 추가로 새 아이를 만들어요'); return; }
+    var idx = 0; for (var i = 0; i < S.children.length; i++) if (S.children[i].id === S.activeKidId) idx = i;
+    var next = S.children[(idx + 1) % S.children.length];
+    var wasCal = !!kid.calOpen;
+    if (switchKid(next.id)) {
+      showToast(next.name + '로 바꿨어요');
+      if (wasCal) { kid.calOpen = true; renderKidCalendar(); } else render();
+    }
+  }
+
+  // ---------- 아이 모드 문제 화면 ----------
+  function kidHeaderHTML(resMs, variant) {
+    var st = stepByCi(S.ci), best = S.records[stageKey()], k = activeKid();
+    var res = S.daily.results, att = S.daily.attempt;
+    var isCal = variant === 'cal';
+    var stage = '';
+    if (isCal) {
+      stage = '<span class="st cur">📅 기록·달력</span>';
+    } else {
+      [1, 2, 3].forEach(function (n) {
+        if (n > 1) stage += '<span class="arrow">→</span>';
+        var r = res[n - 1], cls = '';
+        if (r && (r.ok || r.fixed)) cls = ' ok';
+        else if (n === att && (kid.phase === 'solve' || kid.phase === 'ready') && !S.daily.done) cls = ' cur';
+        var inner = (r ? (r.ok || r.fixed ? '✓ ' : '· ') : '') + n + '차';
+        if (n === 3) inner += ' <small style="font-weight:700;opacity:.8">마지막</small>';
+        if (r) inner += ' <small style="font-weight:700;opacity:.85">' + (r.ok ? (r.fixed ? '만점*' : '10/10') : r.correct + '/' + r.total) + '</small>';
+        stage += '<span class="st' + cls + '">' + inner + '</span>';
+      });
+    }
     var tval = kid.phase === 'solve' ? fmtTime(elapsedNow()) : (kid.phase === 'ready' ? fmtTime(0) : fmtTime(resMs || 0));
     var stInfo = st.grade + '학년 ' + (st.sem === 3 ? '보충' : st.sem + '학기') + ' · ' + esc(st.chLabel) + ' · ' + st.no + ') ' + esc(st.title);
+    var right = isCal
+      ? '<button type="button" class="kparent" id="btnKidBack">← 풀기</button><button class="kparent" id="btnKidParent">⚙️ 설정</button>'
+      : '<div class="timerbox"><span class="tl">⏱ 걸린 시간</span><span class="tv" id="kTimerVal">' + tval + '</span></div>' +
+        (kid.phase === 'solve' ? '<button type="button" class="kpause' + (kid.paused ? ' on' : '') + '" id="btnPause">' + (kid.paused ? '▶ 계속' : '⏸ 멈춤') + '</button>' : '') +
+        '<div class="bestbox"><span class="bl">🏆 ' + esc(k.name) + ' 최고 기록</span><span class="bv" id="kBestVal">' + (best ? fmtBest(best.ms) : '아직 없음') + '</span><span class="bs">' + st.grade + '학년 ' + st.no + ') ' + esc(st.title) + '</span></div>' +
+        '<button class="kparent" id="btnKidParent">⚙️ 설정</button>';
     return '<header class="khead">' +
       '<div class="kbrand"><img class="logo" src="assets/icon-180.png" alt=""><div><strong>일일 연산 챌린지</strong>' +
       '<button type="button" class="kstagesel" id="btnKidPick"><span class="kstxt">' + stInfo + '</span><b class="kschg">단계 바꾸기 ▾</b></button></div></div>' +
+      kidChipHTML() +
       '<div class="kstage">' + stage + '</div>' +
-      '<div class="ktimer">' +
-      '<div class="timerbox"><span class="tl">⏱ 걸린 시간</span><span class="tv" id="kTimerVal">' + tval + '</span></div>' +
-      (kid.phase === 'solve' ? '<button type="button" class="kpause' + (kid.paused ? ' on' : '') + '" id="btnPause">' + (kid.paused ? '▶ 계속' : '⏸ 멈춤') + '</button>' : '') +
-      '<div class="bestbox"><span class="bl">🏆 이 단계 최고 기록</span><span class="bv" id="kBestVal">' + (best ? fmtBest(best.ms) : '아직 없음') + '</span><span class="bs">' + st.grade + '학년 ' + st.no + ') ' + esc(st.title) + '</span></div>' +
-      '<button class="kparent" id="btnKidParent">⚙️ 설정</button>' +
-      '</div></header>';
+      '<div class="ktimer">' + right + '</div></header>';
   }
   function bindKidHeader() {
     var kb = $('#btnKidParent'); if (kb) kb.addEventListener('click', enterParentMode);
     var kp = $('#btnKidPick'); if (kp) kp.addEventListener('click', openPickerSheet);
+    var kc = $('#btnKidChip'); if (kc) kc.addEventListener('click', onKidChipClick);
+    var kback = $('#btnKidBack'); if (kback) kback.addEventListener('click', function () {
+      kid.calOpen = false;
+      if (kid.phase === 'result' && (kid.res || (S.daily && S.daily.results.length))) renderKidResult(); else renderKidReady();
+    });
     var bp = $('#btnPause'); if (bp) bp.addEventListener('click', function () { setPaused(!kid.paused); });
     var brs = $('#btnPauseResume'); if (brs) brs.addEventListener('click', function () { setPaused(false); });
   }
@@ -1298,29 +1577,109 @@
     return opts.map(function (o) { return '<button type="button" class="goalchip' + (o[0] === cur ? ' on' : '') + '" data-goal="' + o[0] + '">' + o[1] + '</button>'; }).join('');
   }
   function renderKidReady() {
+    var k = activeKid(), kidId = k.id;
     var st = stepByCi(S.ci), att = S.daily.attempt;
     var gridNote = isGrid(st) ? '100칸 표가 나오고' : '1번 문제가 나오고';
     var gs = Number(S.goalSec) || 0;
     var pcN = passCountCi(S.ci);
+    var best = S.records[stageKey()];
+    var kd = kidDataOf(kidId);
+    var goalHits = Number(kd.goalHits) || 0;
+    var prog = kidProgressOf(kidId);
+    var semSum = kidSemPassSum(kidId, st.grade, st.sem);
+    var gsLabel = goalLabelOf(gs);
+    var status = gs > 0 ? (esc(k.name) + '의 목표 ' + gsLabel + ' 안에 만점에 도전해요! 달성해도 통과 횟수는 그대로예요.') : (esc(k.name) + '은 목표 시간 없이 자유롭게 시작해요');
     $('#screenKid').innerHTML = kidHeaderHTML(0) +
-      '<div class="kready"><div class="readycard">' +
-      '<div class="ready-badge">🎒 오늘의 연산 · ' + att + '차 도전' + (att === 3 ? ' (마지막)' : '') + '</div>' +
+      '<div class="kready"><div class="readywrap">' + kidBarHTML('kid') +
+      '<div class="readycard">' +
+      '<div class="rc-top"><span class="ready-badge">🎒 ' + esc(k.name) + ' · 오늘의 연산 · ' + att + '차 도전' + (att === 3 ? ' (마지막)' : '') + '</span>' +
+      '<span class="ready-pass">🏆 이 차시 1차 통과 ' + pcN + '회</span></div>' +
+      '<div class="rc-reclabel"><b>📋 ' + esc(k.name) + '의 기록</b><span>아이를 바꾸면 이 아이의 기록만 보여요</span></div>' +
+      '<div class="rc-record">' +
+      '<div class="rec-cell"><span class="rl">🏆 1차 통과</span><b>' + pcN + '회</b><em>이 차시 · 이번 학기 합 ' + semSum + '회</em></div>' +
+      '<div class="rec-cell"><span class="rl">⏱ 최고 기록</span><b>' + (best ? fmtBestKo(best.ms) : '—') + '</b><em>' + (best ? '이 단계 최고 기록 ✨' : '아직 기록이 없어요') + '</em></div>' +
+      '<div class="rec-cell"><span class="rl">🎯 목표 시간</span><b>' + gsLabel + '</b><em>목표 안에 만점 ' + goalHits + '회</em></div>' +
+      '<div class="rec-cell"><span class="rl">📈 진도</span><b>' + prog.done + ' / ' + prog.total + '차시</b><div class="pbar"><i style="width:' + prog.pct + '%"></i></div><em>' + prog.label + ' · ' + prog.pct + '%</em></div>' +
+      '</div>' +
       '<div class="ready-grade">' + st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') + ' · ' + esc(st.chLabel) + '</div>' +
       '<div class="ready-title">' + st.no + ') ' + esc(st.title) + '</div>' +
-      '<div class="ready-pass">🏆 이 차시 1차 통과 ' + pcN + '회</div>' +
       '<div class="ready-inst">' + esc(st.ins) + '</div>' +
       '<div class="goalbox"><div class="gl">🎯 목표 시간을 정하고 도전해 볼까요? <span style="font-weight:700;color:var(--ink3)">(정하지 않아도 돼요)</span></div>' +
       '<div class="goalchips" id="goalChips">' + goalChipsHTML() + '</div>' +
-      '<div class="goalstatus" id="goalStatus">' + (gs > 0 ? ('목표 ' + fmtGoal(gs) + ' 안에 만점에 도전해요! 달성해도 통과 횟수는 그대로예요.') : '목표 시간 없이 자유롭게 시작해요') + '</div></div>' +
-      '<div class="ready-note">▶ 시작하기를 누르면 ' + gridNote + ' 그때부터 <b>걸린 시간</b>이 재져요.<br>설정으로 나가지 않고도 위 <b>단계 바꾸기</b>로 학년·학기·단원·유형을 바로 고를 수 있어요.</div>' +
-      '<div class="ready-btns"><button type="button" class="pickbtn" id="btnReadyPick">단계 바꾸기 ▾</button><button type="button" class="startbtn" id="btnStart">▶ 시작하기</button></div>' +
-      '</div></div>';
+      '<div class="goalstatus" id="goalStatus">' + status + '</div></div>' +
+      '<div class="ready-note">▶ 시작하기를 누르면 ' + gridNote + ' 그때부터 <b>걸린 시간</b>이 재져요. 아이별 기록은 따로 저장돼요.</div>' +
+      '<div class="ready-btns"><button type="button" class="pickbtn" id="btnReadyPick">단계 바꾸기 ▾</button><button type="button" class="startbtn" id="btnStart">▶ 시작하기</button><button type="button" class="pickbtn ghost" id="btnKidCal">📅 기록·달력 보기</button></div>' +
+      '</div></div></div>';
     bindKidHeader();
+    bindKidBar($('#screenKid'));
     $('#btnStart').addEventListener('click', function () { startAttempt(); });
     var rp = $('#btnReadyPick'); if (rp) rp.addEventListener('click', openPickerSheet);
+    var bcal = $('#btnKidCal'); if (bcal) bcal.addEventListener('click', function () { kid.calOpen = true; resetCalView(); renderKidCalendar(); });
     $$('#goalChips [data-goal]').forEach(function (b) {
-      b.addEventListener('click', function () { S.goalSec = Number(b.getAttribute('data-goal')) || 0; save(); renderKidReady(); });
+      b.addEventListener('click', function () {
+        S.goalSec = Number(b.getAttribute('data-goal')) || 0;
+        kidDataOf(kidId).goalAt = Date.now();
+        save(); syncTouch(); renderKidReady();
+      });
     });
+  }
+  // ---------- 패드 아이 모드 — 기록·달력 화면 (02, 스크롤 0) ----------
+  function calBigHTML() {
+    var c = calMonthParts();
+    var total = c.counts[0] + c.counts[1] + c.counts[2];
+    return '<div class="cal-head"><h4><b>' + c.y + '년 ' + (c.mo + 1) + '월</b> 연산 달력<span class="mtotal">이번 달 ' + total + '일 연산</span></h4>' +
+      '<div class="cal-nav"><button type="button" class="calnav" data-calnav="prev" aria-label="이전 달" title="이전 달">‹</button><button type="button" class="calnav" data-calnav="next" aria-label="다음 달" title="다음 달">›</button></div></div>' +
+      '<div class="cal-week">' + calWeekHTML() + '</div>' +
+      '<div class="cal-grid">' + c.cells + '</div>' +
+      calLegendHTML(c.counts) +
+      '<div class="cal-note">날짜를 누르면 그날 기록을 확인·수정할 수 있어요 · 기록이 있는 날은 차수(1차·2차·3차)가 함께 보여요</div>';
+  }
+  function kidPassListHTML(kidId) {
+    var st = stepByCi(S.ci), list = [];
+    FLAT.forEach(function (f) {
+      if (f.grade === st.grade && f.sem === st.sem) {
+        var n = kidPassCountOf(kidId, f.ci);
+        if (n > 0 || f.ci === S.ci) list.push({ f: f, n: n });
+      }
+    });
+    list.sort(function (a, b) {
+      if (a.f.ci === S.ci) return -1; if (b.f.ci === S.ci) return 1;
+      return (b.n > 0 ? 1 : 0) - (a.n > 0 ? 1 : 0) || b.f.ci - a.f.ci;
+    });
+    list = list.slice(0, 5);
+    if (!list.length) return '<div class="prow"><span class="ptt" style="color:var(--ink3)">아직 1차 통과 기록이 없어요</span></div>';
+    return list.map(function (it) {
+      var f = it.f, cur = f.ci === S.ci;
+      return '<div class="prow' + (cur ? ' on' : '') + '"><span class="pno">' + f.no + '</span><span class="ptt">' + esc(f.title) + '</span>' +
+        (it.n > 0 ? '<span class="ppill">🏆 ' + it.n + '회</span>' : '') + (cur ? '<span class="pcur">지금</span>' : '') + '</div>';
+    }).join('');
+  }
+  function renderKidCalendar() {
+    var k = activeKid(), kidId = k.id;
+    var st = stepByCi(S.ci);
+    var pcN = passCountCi(S.ci), best = S.records[stageKey()];
+    var kd = kidDataOf(kidId), goalHits = Number(kd.goalHits) || 0, gs = Number(S.goalSec) || 0;
+    var prog = kidProgressOf(kidId), semSum = kidSemPassSum(kidId, st.grade, st.sem);
+    var rows = kidPassListHTML(kidId);
+    $('#screenKid').innerHTML = kidHeaderHTML(0, 'cal') +
+      '<div class="calscreen">' + kidBarHTML('cal') +
+        '<div class="calcols">' +
+          '<div class="calbig">' + calBigHTML() + '</div>' +
+          '<div class="calright">' +
+            '<div class="statcard"><div class="sc-head"><h4>📋 ' + esc(k.name) + '의 기록</h4><span class="sc-tag">아이별 저장</span></div>' +
+              '<div class="stattiles">' +
+                '<div class="sttile"><span class="stl">🏆 1차 통과</span><b>' + pcN + '회</b><em>이 차시 · 이번 학기 합 ' + semSum + '회</em></div>' +
+                '<div class="sttile"><span class="stl">⏱ 최고 기록</span><b>' + (best ? fmtBestKo(best.ms) : '—') + '</b><em>' + (best ? '이 단계 최고 기록 ✨' : '아직 기록이 없어요') + '</em></div>' +
+                '<div class="sttile"><span class="stl">🎯 목표 시간</span><b>' + goalLabelOf(gs) + '</b><em>목표 안에 만점 ' + goalHits + '회</em></div>' +
+                '<div class="sttile"><span class="stl">📈 진도</span><b>' + prog.done + ' / ' + prog.total + '차시</b><div class="pbar"><i style="width:' + prog.pct + '%"></i></div><em>' + prog.label + ' · ' + prog.pct + '%</em></div>' +
+              '</div></div>' +
+            '<div class="statcard"><div class="sc-head"><h4>🏆 차시별 1차 통과</h4><span class="sc-note">첫 시도에 10문제 만점</span></div><div class="plist">' + rows + '</div></div>' +
+            '<div class="syncnote"><span class="ic">☁️</span><span>' + esc(k.name) + '의 기록은 폰 달력과 구글 동기화로 이어져요 · 패드·폰에서 같은 아이를 고르면 기록이 하나로 합쳐져요</span></div>' +
+          '</div>' +
+        '</div></div>';
+    bindKidHeader();
+    bindKidBar($('#screenKid'));
+    bindCalendar($('#screenKid'), renderKidCalendar);
   }
   function kidProgressListHTML() {
     var list = '';
@@ -2119,6 +2478,11 @@
       S.daily.done = true;
       if (res.prevBest === null || ms < res.prevBest) { res.newRecord = true; S.records[stageKey()] = { ms: ms, date: S.daily.date }; }
       addFirstPass(res, stageKey());
+      var gsec1 = Number(res.goalSec) || 0;
+      if (gsec1 > 0 && ms <= gsec1 * 1000) {
+        var kd1 = kidDataOf(S.activeKidId); kd1.goalHits = (Number(kd1.goalHits) || 0) + 1;
+        res.goalCounted = true;
+      }
     } else if (S.daily.results.length + 1 >= 3) {
       S.daily.done = true;
     }
@@ -2143,6 +2507,11 @@
       var best = S.records[stageKey()];
       if (!best || res.ms < best.ms) { res.newRecord = true; S.records[stageKey()] = { ms: res.ms, date: S.daily.date }; }
       addFirstPass(res, stageKey()); // 1차에 오답 정정으로 만점이 된 경우도 1차 통과로 인정
+      var gsec2 = Number(res.goalSec) || 0;
+      if (!res.goalCounted && gsec2 > 0 && res.ms <= gsec2 * 1000) {
+        var kd2 = kidDataOf(S.activeKidId); kd2.goalHits = (Number(kd2.goalHits) || 0) + 1;
+        res.goalCounted = true;
+      }
     }
     recordDailyHistory();
     save(); syncTouch();
@@ -2214,7 +2583,7 @@
       var att = historyAttemptOf(hist[k]);
       if (att) counts[att - 1]++;
       var cls = 'calday' + (att ? ' a' + att : '') + (k === today ? ' today' : '') + (k > today ? ' future' : '');
-      cells += '<button type="button" class="' + cls + '" data-date="' + k + '" aria-label="' + (mo + 1) + '월 ' + d + '일' + (att ? ' ' + att + '차 완료' : '') + '"><b>' + d + '</b></button>';
+      cells += '<button type="button" class="' + cls + '" data-date="' + k + '" aria-label="' + (mo + 1) + '월 ' + d + '일' + (att ? ' ' + att + '차 완료' : '') + '"><b>' + d + '</b>' + (att ? '<i>' + att + '차</i>' : '') + '</button>';
     }
     var tail = (7 - ((first + dim) % 7)) % 7;
     for (var a = 0; a < tail; a++) cells += '<span class="calday empty" aria-hidden="true"></span>';
@@ -2226,24 +2595,26 @@
   }
   function calendarCardHTML() {
     var c = calMonthParts();
+    var k = activeKid();
     return '<div class="sidecard calcard" id="mathCal">' +
       '<div class="cal-head"><h4><b id="calTitle">' + c.y + '년 ' + (c.mo + 1) + '월</b> 연산 달력</h4>' +
       '<div class="cal-nav"><button type="button" class="calnav" id="calPrev" data-calnav="prev" aria-label="이전 달" title="이전 달">‹</button><button type="button" class="calnav" id="calNext" data-calnav="next" aria-label="다음 달" title="다음 달">›</button></div></div>' +
       '<div class="cal-week">' + calWeekHTML() + '</div>' +
       '<div class="cal-grid">' + c.cells + '</div>' +
       calLegendHTML(c.counts) +
-      '<div class="cal-pass">🏆 이 차시 1차 통과 <b>' + passCountCi(S.ci) + '회</b></div>' +
+      '<div class="cal-pass">🏆 ' + esc(k.name) + ' · 이 차시 1차 통과 <b>' + passCountCi(S.ci) + '회</b></div>' +
       '</div>';
   }
   // v3.6.1: 폰 보호자 모드 — 문제지 아래 달력을 없애고 상단 📅 달력 버튼으로 여는 모달로 이동
   function pcalBodyHTML() {
     var c = calMonthParts();
+    var k = activeKid();
     return '<div class="cal-head"><h4><b>' + c.y + '년 ' + (c.mo + 1) + '월</b> 연산 달력</h4>' +
       '<div class="cal-nav"><button type="button" class="calnav" data-calnav="prev" aria-label="이전 달" title="이전 달">‹</button><button type="button" class="calnav" data-calnav="next" aria-label="다음 달" title="다음 달">›</button></div></div>' +
       '<div class="cal-week">' + calWeekHTML() + '</div>' +
       '<div class="cal-grid">' + c.cells + '</div>' +
       calLegendHTML(c.counts) +
-      '<div class="cal-pass">🏆 지금 단계 1차 통과 <b>' + passCountCi(S.ci) + '회</b></div>' +
+      '<div class="cal-pass">🏆 ' + esc(k.name) + ' · 이 차시 1차 통과 <b>' + passCountCi(S.ci) + '회</b></div>' +
       '<div class="pcal-note">날짜를 누르면 기록 확인 · 출력 완료 기록 추가·수정·삭제</div>';
   }
   function openCalendarModal() {
@@ -2251,13 +2622,18 @@
     openModal(
       '<div class="sm-grab"></div>' +
       '<div class="sm-head"><h3>📅 연산 달력</h3><button type="button" class="sm-close" id="calClose" aria-label="닫기">✕</button></div>' +
-      '<div class="sm-body"><div class="card pcalcard pcalmodal" id="pCalWrap">' + pcalBodyHTML() + '</div></div>'
+      '<div class="sm-body">' +
+      '<div class="sm-sec"><div class="lbl"><span>아이별 기록</span><em>달력에 기록할 때만 골라요</em></div>' + kidChipsHTML() + '</div>' +
+      '<div class="card pcalcard pcalmodal" id="pCalWrap">' + pcalBodyHTML() + '</div>' +
+      '<div class="syncbox"><b>☁️ 패드와 같은 아이를 고르면 구글 동기화로 연동돼요</b><span>패드 아이 모드에서 고른 아이와 같은 아이를 고르면, 폰에서 남긴 달력 기록이 패드의 최고 기록·통과 횟수와 하나로 합쳐져요.</span></div>' +
+      '</div>'
     );
     var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
     var back = $('#modalRoot .modal-back'); if (back) back.classList.add('sheetback');
     if (window.innerWidth >= 900) { if (mEl) mEl.classList.add('center'); if (back) back.classList.add('center'); }
     $('#calClose').addEventListener('click', requestModalClose);
     bindParentCalendar();
+    bindKidChips($('#modalRoot'), openCalendarModal);
   }
   function bindCalendar(root, onChange) {
     root = root || document;
@@ -2279,7 +2655,10 @@
   }
   function updateCalendarViews() {
     if (S.mode === 'kid') {
-      if ($('#screenKid') && !$('#screenKid .ksmall') && kid.phase === 'result') renderKidResult();
+      if ($('#screenKid') && !$('#screenKid .ksmall')) {
+        if (kid.calOpen) { renderKidCalendar(); return; }
+        if (kid.phase === 'result') renderKidResult();
+      }
       return;
     }
     var wrap = $('#pCalWrap');
@@ -2309,9 +2688,18 @@
     recFromCal = calModalOpen; // 달력 모달에서 연 기록이면 저장·닫기 뒤 달력 모달로 돌아간다
     renderDateRecordModal();
   }
+  // 기록 팝업에서 아이를 바꾸면 그 아이의 그 날 기록 상태를 다시 읽는다.
+  function resetRecEditForKid() {
+    if (!recEdit) return;
+    var dateStr = recEdit.date;
+    var rec = (S.history && typeof S.history === 'object') ? S.history[dateStr] : null;
+    var att = historyAttemptOf(rec);
+    if (att && rec && typeof rec.ci === 'number' && rec.ci >= 0 && rec.ci < FLAT.length) recEdit = { date: dateStr, ci: rec.ci, attempt: att, has: true, rec: rec };
+    else recEdit = { date: dateStr, ci: S.ci, attempt: 1, has: false, rec: null };
+  }
   function renderDateRecordModal() {
     if (!recEdit) return;
-    var r = recEdit, st = stepByCi(r.ci);
+    var r = recEdit, st = stepByCi(r.ci), k = activeKid();
     var attBtns = [1, 2, 3].map(function (n) {
       return '<button type="button" class="rec-attbtn a' + n + (r.attempt === n ? ' on' : '') + '" data-recatt="' + n + '">' + n + '차' + (n === 3 ? ' <small>마지막</small>' : '') + '</button>';
     }).join('');
@@ -2323,11 +2711,14 @@
     var inner = '<div class="sm-grab"></div>' +
       '<div class="sm-head"><h3>📅 ' + dateLabelKo(r.date) + ' · ' + (r.has ? r.attempt + '차 완료' : '기록하기') + '</h3><button type="button" class="sm-close" id="recClose">✕</button></div>' +
       '<div class="sm-body">' +
-      srcLine +
-      '<div class="sm-sec"><div class="lbl">단계</div><div class="rec-stage"><b>' + st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') + ' · ' + esc(st.chLabel) + '</b><span>' + st.no + ') ' + esc(st.title) + '</span><em class="rec-pass">🏆 이 차시 1차 통과 ' + passCountCi(r.ci) + '회</em></div><button type="button" class="sbtn" id="recPickStage">단계 바꾸기 ▾</button></div>' +
+      '<div class="sm-sec"><div class="lbl"><span>누구 기록인가요?</span><em>달력 기록에만 골라요</em></div>' + kidChipsHTML() + '</div>' +
+      '<div class="sm-sec"><div class="lbl">단계</div><div class="rec-stage"><b>' + st.grade + '학년 ' + (st.sem === 3 ? '보충학습' : st.sem + '학기') + ' · ' + esc(st.chLabel) + '</b><span>' + st.no + ') ' + esc(st.title) + '</span><em class="rec-pass">🏆 ' + esc(k.name) + ' · 이 차시 1차 통과 ' + passCountCi(r.ci) + '회</em></div><button type="button" class="sbtn" id="recPickStage">단계 바꾸기 ▾</button></div>' +
       '<div class="sm-sec"><div class="lbl">몇 차에서 끝났어요?</div><div class="rec-att-opts">' + attBtns + '</div></div>' +
+      srcLine +
+      '<div class="syncbox compact"><span class="ic">☁️</span><div><b>패드와 같은 아이를 고르면 구글 동기화로 연동돼요</b>' +
+      '<span>지금 고른 아이: ' + esc(k.name) + ' — 패드 아이 모드에서 고른 아이와 같으면 이 기록이 그대로 이어져요.</span></div></div>' +
       '</div>' +
-      '<div class="sm-foot"><span class="note">날짜 · 단계 · 차수만 기록해요</span>' +
+      '<div class="sm-foot"><span class="note">날짜 · 아이 · 단계 · 차수만 기록해요</span>' +
       (r.has ? '<button type="button" class="btn red" id="recDelete">삭제</button>' : '') +
       '<button type="button" class="btn primary" id="recSave">' + (r.has ? '수정 저장' : '기록 저장') + '</button></div>';
     openModal(inner);
@@ -2335,6 +2726,7 @@
     var back = $('#modalRoot .modal-back'); if (back) back.classList.add('sheetback');
     if (window.innerWidth >= 900) { if (mEl) mEl.classList.add('center'); if (back) back.classList.add('center'); }
     $('#recClose').addEventListener('click', requestModalClose);
+    bindKidChips($('#modalRoot'), function () { resetRecEditForKid(); renderDateRecordModal(); });
     $('#recPickStage').addEventListener('click', function () {
       openPickerSheet({ ci: recEdit.ci, onPick: function (ci) { recEdit.ci = ci; renderDateRecordModal(); } });
     });
@@ -2500,15 +2892,47 @@
     return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + pad2n(d.getHours()) + ':' + pad2n(d.getMinutes());
   }
   function syncSummary() {
-    var h = (S.history && typeof S.history === 'object') ? S.history : {};
-    var days = 0;
-    Object.keys(h).forEach(function (k) { if (historyAttemptOf(h[k])) days++; });
-    var b = S.records && typeof S.records === 'object' ? Object.keys(S.records).length : 0;
-    var pc = 0;
-    if (S.passCounts && typeof S.passCounts === 'object') Object.keys(S.passCounts).forEach(function (k) { var n = Number(S.passCounts[k]) || 0; if (n > 0) pc += n; });
-    return '완료 ' + days + '일 · 최고 기록 ' + b + '개 · 1차 통과 ' + pc + '회';
+    var kids = S.children.length, days = 0, b = 0, pc = 0;
+    S.children.forEach(function (k) {
+      var d = S.kidData[k.id] || {};
+      var h = (d.history && typeof d.history === 'object') ? d.history : {};
+      Object.keys(h).forEach(function (key) { if (historyAttemptOf(h[key])) days++; });
+      b += d.records && typeof d.records === 'object' ? Object.keys(d.records).length : 0;
+      if (d.passCounts && typeof d.passCounts === 'object') Object.keys(d.passCounts).forEach(function (key) { var n = Number(d.passCounts[key]) || 0; if (n > 0) pc += n; });
+    });
+    return '아이 ' + kids + '명 · 완료 ' + days + '일 · 최고 기록 ' + b + '개 · 1차 통과 ' + pc + '회';
   }
-  function syncPayload() { return { app: SYNC_APP, v: 39, clearedAt: Number(S.clearedAt || 0), history: S.history || {}, records: S.records || {}, passCounts: S.passCounts || {} }; }
+  // v3.13: 기존 페이로드에 children 맵(아이 id 기준)을 더한다. activeKidId는 기기별 화면 상태라 넣지 않는다.
+  //        맨 앞 아이(top-level history/records/passCounts)는 예전 버전 호환을 위해 그대로 남긴다.
+  function syncPayload() {
+    var ch = {}, firstId = S.children[0] ? S.children[0].id : null;
+    S.children.forEach(function (k) {
+      var d = kidDataOf(k.id);
+      ch[k.id] = {
+        name: k.name, tone: k.tone, updatedAt: Number(d.updatedAt || 0), deleted: false,
+        goalSec: Number(d.goalSec) || 0, goalAt: Number(d.goalAt || 0), goalHits: Number(d.goalHits) || 0,
+        history: d.history || {}, records: d.records || {}, passCounts: d.passCounts || {}
+      };
+    });
+    var f = firstId ? kidDataOf(firstId) : emptyKidData();
+    return { app: SYNC_APP, v: 40, clearedAt: Number(S.clearedAt || 0), children: ch,
+             history: f.history || {}, records: f.records || {}, passCounts: f.passCounts || {} };
+  }
+  // 비교용 정규화 — 페이로드의 children(구버전이면 top-level 단일 기록)을 같은 모양으로 만든다.
+  function syncCoreSnap(p) {
+    if (!p || typeof p !== 'object') return null;
+    if (p.children && typeof p.children === 'object' && !Array.isArray(p.children)) {
+      var ch = {};
+      Object.keys(p.children).sort().forEach(function (id) {
+        var r = p.children[id] || {};
+        ch[id] = { name: r.name || '', tone: r.tone || '', updatedAt: Number(r.updatedAt || 0), deleted: !!r.deleted,
+                   goalSec: Number(r.goalSec || 0), goalAt: Number(r.goalAt || 0), goalHits: Number(r.goalHits || 0),
+                   history: r.history || {}, records: r.records || {}, passCounts: r.passCounts || {} };
+      });
+      return { clearedAt: Number(p.clearedAt || 0), children: ch };
+    }
+    return { legacy: true, clearedAt: Number(p.clearedAt || 0), history: p.history || {}, records: p.records || {}, passCounts: p.passCounts || {} };
+  }
   function syncStable(v) {
     if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
     if (Array.isArray(v)) return '[' + v.map(syncStable).join(',') + ']';
@@ -2702,15 +3126,71 @@
     var rc = Number(payload.clearedAt || 0), lc = Number(S.clearedAt || 0);
     if (lc > rc) return false; // 이 기기가 나중에 초기화함 → 오래된 백업은 무시(다음 올리기에서 백업을 덮어쓴다)
     var wiped = false;
-    if (rc > lc) { S.history = {}; S.records = {}; S.passCounts = {}; S.clearedAt = rc; wiped = true; }
-    var rh = (payload.history && typeof payload.history === 'object') ? payload.history : {};
-    var rr = (payload.records && typeof payload.records === 'object') ? payload.records : {};
-    var rp = (payload.passCounts && typeof payload.passCounts === 'object') ? payload.passCounts : {};
-    var mh = mergeHistoryMaps(S.history || {}, rh);
-    var mr = mergeRecordMaps(S.records || {}, rr);
-    var mp = mergePassMaps(S.passCounts || {}, rp);
-    if (!wiped && !mh.changed && !mr.changed && !mp.changed) return false;
-    S.history = mh.map; S.records = mr.map; S.passCounts = mp.map;
+    if (rc > lc) {
+      S.children.forEach(function (k) { var d = kidDataOf(k.id); d.history = {}; d.records = {}; d.passCounts = {}; d.daily = null; d.goalHits = 0; });
+      S.clearedAt = rc; wiped = true;
+    }
+    // children 맵(아이 id 기준) — 구버전 페이로드(children 없음)는 맨 앞 아이의 기록으로 본다.
+    var rchildren = {};
+    if (payload.children && typeof payload.children === 'object' && !Array.isArray(payload.children)) {
+      rchildren = payload.children;
+    } else {
+      var fid = S.children[0] ? S.children[0].id : 'k1';
+      rchildren[fid] = { name: null, tone: null, updatedAt: 0, goalAt: 0, goalHits: 0,
+                        history: payload.history || {}, records: payload.records || {}, passCounts: payload.passCounts || {} };
+    }
+    var changed = false;
+    Object.keys(rchildren).sort().forEach(function (id) {
+      var r = rchildren[id]; if (!r || typeof r !== 'object') return;
+      var local = kidById(id);
+      if (r.deleted === true) {
+        // 삭제 표시가 로컬 메타보다 새로우면 아이를 목록에서 뺀다(마지막 한 명은 남긴다).
+        var dAt = Number(r.deletedAt || r.updatedAt || 0);
+        var lAt = local ? Number(kidDataOf(id).updatedAt || 0) : 0;
+        if (local && dAt > lAt && S.children.length > 1) {
+          S.children = S.children.filter(function (x) { return x.id !== id; });
+          delete S.kidData[id];
+          if (S.activeKidId === id) S.activeKidId = S.children[0].id;
+          changed = true;
+        }
+        return;
+      }
+      if (!local) {
+        // 다른 기기에서 만든 아이 — 이름·기록을 그대로 받아온다(activeKidId는 받지 않음).
+        var nm = String(r.name == null ? '' : r.name).trim().slice(0, 12) || nextKidName();
+        if (S.children.some(function (x) { return x.name === nm; })) {
+          var base = nm; for (var ci2 = 2; ci2 < 50 && S.children.some(function (x) { return x.name === nm; }); ci2++) nm = base.slice(0, 9) + ' ' + ci2;
+        }
+        local = { id: id, name: nm, tone: (r.tone === 'orange' || r.tone === 'navy') ? r.tone : nextKidTone() };
+        S.children.push(local); S.kidData[id] = emptyKidData();
+        changed = true;
+      } else {
+        var dd = kidDataOf(id);
+        var ru = Number(r.updatedAt || 0);
+        if (r.name && String(r.name).trim() && ru > Number(dd.updatedAt || 0)) {
+          var nm2 = String(r.name).trim().replace(/\s+/g, ' ').slice(0, 12);
+          if (nm2 && nm2 !== local.name) { local.name = nm2; dd.updatedAt = ru; changed = true; }
+          else if (nm2 === local.name) dd.updatedAt = Math.max(Number(dd.updatedAt || 0), ru);
+        }
+        if ((r.tone === 'orange' || r.tone === 'navy') && r.tone !== local.tone && ru > Number(dd.updatedAt || 0)) { local.tone = r.tone; changed = true; }
+      }
+      var d = kidDataOf(id);
+      var rga = Number(r.goalAt || 0);
+      if (rga > Number(d.goalAt || 0)) {
+        var gs = Number(r.goalSec); if (isFinite(gs) && gs >= 0) { if (Number(d.goalSec) !== gs) changed = true; d.goalSec = gs; }
+        d.goalAt = rga; changed = true;
+      }
+      var rgh = Math.floor(Number(r.goalHits) || 0);
+      if (rgh > Number(d.goalHits || 0)) { d.goalHits = rgh; changed = true; }
+      var mh = mergeHistoryMaps(d.history || {}, r.history || {});
+      var mr = mergeRecordMaps(d.records || {}, r.records || {});
+      var mp = mergePassMaps(d.passCounts || {}, r.passCounts || {});
+      if (mh.changed) { d.history = mh.map; changed = true; }
+      if (mr.changed) { d.records = mr.map; changed = true; }
+      if (mp.changed) { d.passCounts = mp.map; changed = true; }
+    });
+    if (!S.activeKidId || !kidById(S.activeKidId)) S.activeKidId = S.children[0] ? S.children[0].id : '';
+    if (!wiped && !changed) return false;
     save();
     return true;
   }
@@ -2723,6 +3203,7 @@
     if (S.mode !== 'kid') return;
     if (!$('#screenKid') || $('#screenKid .ksmall')) return;
     if (kid.phase === 'solve') return; // 풀이 중에는 화면을 가만히 둔다 (다음 화면부터 반영)
+    if (kid.calOpen) { renderKidCalendar(); return; }
     if (kid.phase === 'result' && (kid.res || (S.daily && S.daily.results.length))) {
       if (kid.res) renderKidResult(); else { var keep = calView; enterKidView(); calView = keep; }
     } else {
@@ -2740,8 +3221,8 @@
       var changed = remote ? applyRemoteMerge(remote.payload) : false;
       if (changed) refreshAfterSync(true);
       var merged = syncPayload();
-      var remoteCore = remote ? { clearedAt: Number(remote.payload.clearedAt || 0), history: remote.payload.history || {}, records: remote.payload.records || {}, passCounts: remote.payload.passCounts || {} } : null;
-      var needPush = !remote || syncStable(remoteCore) !== syncStable({ clearedAt: Number(merged.clearedAt || 0), history: merged.history, records: merged.records, passCounts: merged.passCounts || {} });
+      var remoteCore = remote ? syncCoreSnap(remote.payload) : null;
+      var needPush = !remote || syncStable(remoteCore) !== syncStable(syncCoreSnap(merged));
       var res = null;
       if (needPush) res = await syncPushRemote(merged, remote);
       var upd = { sig: syncSig(), lastAt: new Date().toISOString(), lastSummary: syncSummary() };
@@ -2852,7 +3333,7 @@
 
   window.MDApp = {
     go: function (ci) { stopKidTimer(); S.mode = 'parent'; S.ci = ci; S.code = MD.makeCode(ci); S.codeDate = todayStr(); S.view = 'worksheet'; save(); render(); },
-    kid: function (ci) { stopKidTimer(); S.mode = 'kid'; S.ci = ci; S.code = MD.makeCode(ci); S.codeDate = todayStr(); save(); kid.phase = 'ready'; kid.res = null; kid.problems = []; kid.entries = []; kid.penDrafts = {}; kid.penCur = null; S.daily = null; render(); },
+    kid: function (ci) { stopKidTimer(); S.mode = 'kid'; S.ci = ci; S.code = MD.makeCode(ci); S.codeDate = todayStr(); save(); kid.phase = 'ready'; kid.res = null; kid.problems = []; kid.entries = []; kid.penDrafts = {}; kid.penCur = null; kid.calOpen = false; S.daily = null; resetCalView(); render(); },
     start: function () { if (kid.phase === 'ready') startAttempt(); },
     list: function () { return FLAT.map(function (f) { return f.ci + '|' + f.grade + '-' + f.sem + '-' + f.ch + '-' + f.no + '|' + f.title + '|' + f.gen; }); },
     prep: function (ci) { S.ci = ci; S.code = MD.makeCode(ci); S.codeDate = todayStr(); save(); updatePrintSheet(); },

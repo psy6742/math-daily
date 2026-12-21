@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="일일 연산">
 <meta name="theme-color" content="#2B4067">
-<title>일일 연산 챌린지 v3.12 — 초등 1~6학년 10문제</title>
+<title>일일 연산 챌린지 v3.13 — 초등 1~6학년 10문제</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -1104,6 +1104,165 @@ button.calday:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
 .sheet.ratio4one .qtable.ratio4{font-size:.8em}
 .sheet.ratio4one .qtable.ratio4 th{white-space:nowrap;font-size:.86em;padding:.2em .14em;letter-spacing:-.02em}
 .sheet.ratio4one .qtable.ratio4 td{padding:.24em .2em}
+/* ================= v3.13 ================= */
+/* 아이별 기록 — 아이 칩 · 아이 선택 카드 · 기록 타일 · 패드 달력 화면 · 폰 달력/기록 팝업 아이 칩 */
+.av{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;font-weight:800;font-size:17px;flex:none;line-height:1;color:#fff;background:var(--navy);font-style:normal}
+.av.orange{background:var(--orange)}
+.av.add{background:#fff;border:1.5px dashed #C9BCA6;color:var(--ink2);font-size:19px;font-weight:800}
+.kidchip{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 10px 0 6px;border-radius:999px;border:2px solid var(--navy);background:#fff;font-size:13px;font-weight:800;color:var(--navy);white-space:nowrap;flex:none;box-shadow:0 2px 8px rgba(43,64,103,.13)}
+.kidchip .av{width:28px;height:28px;font-size:13px}
+.kidchip b{font-size:9.5px;color:var(--ink2);font-weight:800}
+.kidchip.tone-orange{border-color:var(--orange);color:var(--orange-d)}
+.kidchip:active{background:#F5F0E4}
+.kidbar{width:min(880px,100%);display:flex;flex-direction:column;gap:7px}
+.kb-head{display:flex;align-items:center;justify-content:center;gap:8px}
+.kb-title{font-size:11.5px;font-weight:800;color:var(--navy);background:#E9EEF7;border:1px solid #D4DEED;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.kb-sub{font-size:11.5px;font-weight:700;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kb-row{display:grid;grid-template-columns:1fr 1fr .72fr;gap:9px}
+.kidcard{display:flex;align-items:center;gap:10px;height:62px;padding:0 12px;border-radius:16px;border:1.5px solid var(--line2);background:#fff;text-align:left;box-shadow:0 2px 6px rgba(72,54,26,.05);min-width:0}
+.kidcard .kc-txt{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.kidcard b{font-size:16px;font-weight:800;color:var(--ink);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kidcard small{font-size:10.5px;font-weight:700;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kidcard .kc-mark{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:var(--ink3);background:#F4EEE1}
+.kidcard.on{border:2.5px solid var(--navy);background:#F2F6FC;box-shadow:0 4px 12px rgba(43,64,103,.16);padding:0 11px}
+.kidcard.on .kc-mark{background:var(--green);color:#fff}
+.kidcard.on b{color:var(--navy)}
+.kidbar[data-tone="orange"] .kidcard.on{border-color:var(--orange);background:#FEF6EC;box-shadow:0 4px 12px rgba(233,137,59,.18)}
+.kidbar[data-tone="orange"] .kidcard.on b{color:var(--orange-d)}
+.kidbar[data-tone="orange"] .kidcard.on .kc-mark{background:var(--orange)}
+.kidcard.add{border:1.5px dashed #CFC2AC;background:#FBF8F1;box-shadow:none}
+.kidcard.add b{font-size:13.5px;color:var(--navy)}
+.kidcard.add small{font-size:10px;color:var(--ink3)}
+/* 패드 시작(대기) 화면 — 아이 선택 바 + 아이별 기록 타일 */
+.kready{padding:10px 20px 12px}
+.readywrap{width:min(880px,100%);max-height:100%;display:flex;flex-direction:column;align-items:center;gap:9px}
+.readywrap .readycard{width:100%;padding:13px 24px 15px;gap:6px;border-radius:24px;overflow:hidden}
+.rc-top{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.rc-reclabel{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;padding:0 2px}
+.rc-reclabel b{font-size:12px;font-weight:800;color:var(--navy)}
+.rc-reclabel span{font-size:10.5px;font-weight:700;color:var(--ink3)}
+.rc-record{width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.rec-cell{display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:#FBF8F1;border:1px solid var(--line);border-radius:13px;padding:7px 10px 8px;text-align:left;min-width:0}
+.rec-cell .rl{font-size:10.5px;font-weight:800;color:var(--ink2);white-space:nowrap}
+.rec-cell b{font-size:17px;font-weight:800;color:var(--navy);line-height:1.15;white-space:nowrap}
+.rec-cell em{font-style:normal;font-size:10px;font-weight:700;color:var(--ink3);white-space:nowrap}
+.pbar{width:100%;height:5px;border-radius:99px;background:#E9E2D3;margin:3px 0 1px;overflow:hidden}
+.pbar i{display:block;height:100%;border-radius:99px;background:var(--green)}
+.readywrap .ready-badge{font-size:12px;padding:4px 12px}
+.readywrap .ready-pass{font-size:12px;padding:4px 12px}
+.readywrap .ready-grade{font-size:13px;margin-top:2px}
+.readywrap .ready-title{font-size:29px}
+.readywrap .ready-inst{font-size:13.5px;padding:5px 14px;border-radius:11px}
+.readywrap .ready-note{font-size:11.5px;margin-top:1px;line-height:1.45}
+.readywrap .ready-btns{gap:9px;margin-top:5px}
+.readywrap .startbtn{height:56px;padding:0 38px;border-radius:17px;font-size:23px;box-shadow:0 5px 0 var(--green-d)}
+.readywrap .pickbtn{height:44px;font-size:12.5px;padding:0 14px}
+.pickbtn.ghost{background:#F7F3EA;border-style:dashed}
+.readywrap .goalbox{padding:6px 12px 7px;margin-top:3px;gap:4px}
+.readywrap .goalbox .gl{font-size:11.5px}
+.readywrap .goalchip{height:30px;font-size:11.5px;padding:0 11px}
+.readywrap .goalstatus{font-size:11px}
+/* 패드 기록·달력 화면 (02) */
+.calscreen{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;gap:9px;padding:10px 18px 13px;overflow:hidden}
+.calscreen .kidbar{width:100%;max-width:none}
+.calscreen .kidbar .kidcard{height:52px;border-radius:14px}
+.calscreen .kidbar .av{width:32px;height:32px;font-size:14.5px}
+.calscreen .kidbar .kidcard b{font-size:14.5px}
+.calcols{width:100%;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:11px}
+.calbig{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:11px 14px 9px;display:flex;flex-direction:column;min-height:0}
+.calbig .cal-head{margin-bottom:6px}
+.calbig .cal-head h4{font-size:15px;display:flex;align-items:center;gap:7px}
+.calbig .mtotal{font-size:10.5px;font-weight:800;color:var(--green-d);background:var(--green-l);border:1px solid #CBE5D5;border-radius:999px;padding:2px 9px}
+.calbig .calnav{width:30px;height:30px;font-size:20px;border-radius:10px}
+.calbig .cal-week span{font-size:12px}
+.calbig .cal-grid{gap:5px}
+.calbig .calday{flex-direction:column;gap:1px;font-size:17.5px;border-radius:12px;line-height:1}
+.calbig .calday i{font-size:10.5px;opacity:.92}
+.calbig .cal-legend{font-size:12.5px;gap:12px;margin-top:8px}
+.calbig .cal-legend .dot{width:9px;height:9px}
+.cal-note{font-size:10.5px;color:var(--ink3);font-weight:700;text-align:center;margin-top:4px;line-height:1.35}
+.calright{display:flex;flex-direction:column;gap:9px;min-height:0}
+.statcard{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:10px 12px 11px}
+.sc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+.sc-head h4{font-size:13.5px;color:var(--navy);font-weight:800;white-space:nowrap}
+.sc-head .sc-tag{font-size:10px;font-weight:800;color:var(--ink2);background:#F4EEE1;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.sc-head .sc-note{font-size:10px;font-weight:700;color:var(--ink3);white-space:nowrap}
+.stattiles{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.sttile{background:#FBF8F1;border:1px solid var(--line);border-radius:13px;padding:6px 10px 7px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.sttile .stl{font-size:10.5px;font-weight:800;color:var(--ink2);white-space:nowrap}
+.sttile b{font-size:17.5px;font-weight:800;color:var(--navy);line-height:1.15;white-space:nowrap}
+.sttile em{font-style:normal;font-size:10px;font-weight:700;color:var(--ink3);white-space:nowrap}
+.plist{display:flex;flex-direction:column;gap:5px}
+.prow{display:flex;align-items:center;gap:8px;background:#FCFAF4;border:1px solid var(--line);border-radius:11px;padding:5px 8px;font-size:12.5px;font-weight:700;min-width:0}
+.prow.on{background:#EFF3FB;border-color:#CBD7EA}
+.prow .pno{width:22px;height:22px;border-radius:50%;background:#F0EBE0;color:var(--ink2);font-size:11px;font-weight:800;display:grid;place-items:center;flex:none}
+.prow.on .pno{background:var(--navy);color:#fff}
+.prow .ptt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.prow.on .ptt{color:var(--navy);font-weight:800}
+.prow .ppill{flex:none;font-size:11px;font-weight:800;color:var(--orange-d);background:var(--orange-l);border:1px solid #F3CB9E;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.prow .pcur{flex:none;font-size:10px;font-weight:800;color:#fff;background:var(--navy);border-radius:999px;padding:2px 7px;white-space:nowrap}
+.syncnote{display:flex;align-items:center;gap:8px;background:#EFF6F1;border:1px solid #CBE5D5;border-radius:13px;padding:7px 10px;font-size:11px;font-weight:700;color:var(--green-d);line-height:1.4}
+.syncnote .ic{font-size:14px;flex:none}
+/* 달력 칸에 차수 한 줄 (색 구분 보완) */
+.calday{flex-direction:column;gap:1px}
+.calday i{font-style:normal;font-weight:800;font-size:8px;line-height:1;letter-spacing:-.03em}
+.calcard .calday i{font-size:7.5px}
+.pcalcard .calday i{font-size:8.5px}
+/* 폰 달력·기록 팝업 안 아이 선택 칩 + 동기화 안내 */
+.kchips{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
+.kchip{display:flex;align-items:center;gap:6px;height:50px;padding:0 8px 0 6px;border-radius:14px;border:1.5px solid var(--line2);background:#FCFAF4;text-align:left;min-width:0}
+.kchip .av{width:30px;height:30px;font-size:13.5px}
+.kchip>span{display:flex;flex-direction:column;min-width:0}
+.kchip b{font-size:12.5px;font-weight:800;color:var(--ink);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kchip small{font-size:9.5px;font-weight:700;color:var(--ink3);white-space:nowrap}
+.kchip.on{border:2px solid var(--navy);background:#F2F6FC;padding:0 7px 0 5px}
+.kchip.on b{color:var(--navy)}
+.kchip.on small{color:var(--navy);opacity:.82}
+.kchip.add{justify-content:center;padding:0 9px;border-style:dashed;background:#FBF8F1}
+.kchip.add .av{width:26px;height:26px;font-size:16px}
+.kchip.add b{font-size:12px;color:var(--navy)}
+.kchips[data-tone="orange"] .kchip.on{border-color:var(--orange);background:#FEF6EC}
+.kchips[data-tone="orange"] .kchip.on b,.kchips[data-tone="orange"] .kchip.on small{color:var(--orange-d)}
+.syncbox{display:flex;flex-direction:column;gap:2px;background:#EFF6F1;border:1px solid #CBE5D5;border-radius:13px;padding:8px 10px 9px}
+.syncbox b{font-size:11.5px;font-weight:800;color:var(--green-d);line-height:1.35}
+.syncbox span{font-size:10px;font-weight:700;color:#4D7A62;line-height:1.4}
+.syncbox.compact{padding:7px 10px 8px;flex-direction:row;gap:7px;align-items:flex-start}
+.syncbox.compact .ic{font-size:14px;line-height:1.3;flex:none}
+.syncbox.compact b{font-size:11px}
+.syncbox.compact span{display:block;font-size:9.5px;margin-top:1px}
+/* 이름 바꾸기 입력 */
+.rk-input{width:100%;height:44px;border-radius:11px;border:1.5px solid var(--line2);background:#FCFAF4;padding:0 12px;font-size:16px;font-weight:800;color:var(--ink)}
+.rk-input:focus{outline:2px solid var(--navy);outline-offset:1px;background:#fff}
+.rk-hint{font-size:10.5px;font-weight:700;color:var(--ink3);line-height:1.4;margin-top:6px}
+/* 헤더 최고 기록 박스가 짧은 화면에서 한 줄씩 온전히 보이게 */
+.bestbox{padding-top:2px;padding-bottom:2px}
+.bestbox .bl,.bestbox .bv,.bestbox .bs{flex:none}
+.bestbox .bl{line-height:1.08}
+.bestbox .bv{line-height:1.05}
+.bestbox .bs{line-height:1.15}
+@media (max-height:760px){
+  .bestbox .bl{font-size:9.5px}
+  .bestbox .bv{font-size:13.5px}
+  .bestbox .bs{font-size:8.5px}
+}
+/* 좁은·짧은 패드 화면 보정 */
+@media (max-width:1100px){
+  .kidchip{height:36px;font-size:11.5px;padding:0 8px 0 5px;gap:4px}
+  .kidchip .av{width:24px;height:24px;font-size:11px}
+  .kidchip b{font-size:9px}
+  .khead .kbrand{max-width:250px}
+  .readywrap .ready-title{font-size:26px}
+  .readywrap .startbtn{height:50px;font-size:21px;padding:0 32px}
+  .rec-cell b{font-size:15.5px}
+}
+@media (max-height:760px){
+  .readywrap .readycard{padding:11px 22px 13px;gap:5px}
+  .kidcard{height:58px}
+  .kidbar{gap:6px}
+  .calbig .calday i{font-size:10px}
+  .calcard .calday i{font-size:7px}
+  .pcalcard .calday i{font-size:8px}
+}
 </style>
 <style id="printPageStyle"></style>
 </head>
