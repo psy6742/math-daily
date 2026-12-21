@@ -391,7 +391,7 @@
       '<div class="set-row"><button class="sbtn" id="btnResetDaily">오늘의 도전 초기화</button><button class="sbtn primary" id="btnGoKid">🎒 아이 모드로 전환</button></div></div>' +
       '<div class="set-block"><h4>🗑️ 전체 기록 초기화</h4><p>연산 달력·단계별 최고 기록·오늘의 도전을 테스트 기록까지 통째로 비워요. 되돌릴 수 없어요.</p>' +
       '<div class="set-row"><button class="sbtn red" id="btnResetAll">전체 기록 초기화</button></div></div>' +
-      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.11 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 구글 드라이브로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
+      '<div style="font-size:10.5px;color:var(--ink3);line-height:1.5;padding:0 2px;flex:none">일일 연산 챌린지 v3.12 · 기기 localStorage에 저장 · 동기화를 연결한 경우에만 구글 드라이브로 전송 · 아이 모드의 ⚙️ 설정 버튼은 바로 전환돼요</div>' +
       '</div>'
     );
     var mEl = $('#modalRoot .modal'); if (mEl) mEl.classList.add('sheet-modal');
@@ -425,7 +425,7 @@
     if (syncReady()) { if (syncTimer) { clearTimeout(syncTimer); syncTimer = 0; } syncFull(true); }
   }
   function exportData() {
-    var payload = { app: 'math-daily', version: 311, exportedAt: new Date().toISOString(), data: S };
+    var payload = { app: 'math-daily', version: 312, exportedAt: new Date().toISOString(), data: S };
     try {
       var blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
       var url = URL.createObjectURL(blob);

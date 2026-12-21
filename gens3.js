@@ -191,28 +191,6 @@
     return baseImp(rng, p);
   };
 
-  // 10×10칸 — 두 자리 수 뺄셈 표
-  var baseGrid = G.grid100;
-  G.grid100 = function (rng, p) {
-    if (p.head !== 'subtwo') return baseGrid(rng, p);
-    var cols = [], rows = [];
-    while (cols.length < 10) { var v = ri(rng, 31, 99); if (cols.indexOf(v) < 0) cols.push(v); }
-    while (rows.length < 10) { var w = ri(rng, 1, 29); if (rows.indexOf(w) < 0) rows.push(w); }
-    cols = M.shuffle(rng, cols); rows = M.shuffle(rng, rows);
-    var vals = [], html = '<table class="g100"><thead><tr><th class="corner">−</th>';
-    cols.forEach(function (c) { html += '<th>' + c + '</th>'; });
-    html += '</tr></thead><tbody>';
-    rows.forEach(function (r) {
-      html += '<tr><th>' + r + '</th>';
-      var rv = [];
-      cols.forEach(function (c) { var v = c - r; rv.push(v); html += '<td data-v="' + v + '"></td>'; });
-      vals.push(rv); html += '</tr>';
-    });
-    html += '</tbody></table>';
-    var ans = M.A_grid(vals); ans.html = '100칸';
-    return P(html, ans, '뺄셈 표 100칸', 'grid');
-  };
-
   // ---- 혼합계산 (템플릿 기반) ----
   function evalTok(tk) { // tk: 배열. 정수·음수 불가 규칙
     var i = 0, bad = false;

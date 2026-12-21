@@ -438,15 +438,15 @@
   };
 
   // 10×10칸 표 (보충학습) — 한 세트 = 100칸
+  //  가로줄(위쪽 머리행, cols)과 세로줄(왼쪽 머리열, rows) 숫자는 판마다 랜덤으로 섞는다.
+  //  v3.12: 1학년 덧셈 (0~9) + (0~9) · 2학년 뺄셈 (10~19) − (0~9) · 2학년 곱셈 (0~9) × (0~9) — 2학년 덧셈은 없앴다.
   G.grid100 = function (rng, p) {
     var op = p.op || '+';
     var cols, rows;
-    if (p.head === 'digit') { cols = shuffle(rng, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); rows = shuffle(rng, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); }
-    else if (p.head === 'digit1') { cols = shuffle(rng, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); rows = shuffle(rng, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); }
-    else if (p.head === 'sub') { cols = shuffle(rng, [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]); rows = shuffle(rng, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); }
-    else { // 두 자리 수
-      var pool = []; while (pool.length < 20) { var v = ri(rng, 11, 79); if (pool.indexOf(v) < 0) pool.push(v); }
-      cols = pool.slice(0, 10); rows = pool.slice(10, 20);
+    if (p.head === 'sub2') { cols = shuffle(rng, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]); rows = shuffle(rng, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); }
+    else if (p.head === 'mul2') { cols = shuffle(rng, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); rows = shuffle(rng, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); }
+    else { // 1학년 덧셈: (0~9) + (0~9)
+      cols = shuffle(rng, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); rows = shuffle(rng, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     }
     var vals = [], html = '<table class="g100"><thead><tr><th class="corner">' + op + '</th>';
     cols.forEach(function (c) { html += '<th>' + c + '</th>'; });
