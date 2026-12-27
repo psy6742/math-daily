@@ -1278,5 +1278,13 @@ button.calday:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
 <script src="curriculum.js"></script>
 <script src="driver.js"></script>
 <script src="app.js"></script>
+<script>
+/* 오프라인(홈 화면 앱) 지원 — 서비스 워커 등록 (sw.js) */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
+</script>
 </body>
 </html>
