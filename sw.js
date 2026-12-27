@@ -54,7 +54,9 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    /* ⚠ psy6742.github.io 아래 모든 앱이 Cache Storage 를 함께 쓴다 —
+       이 앱 접두사('math-daily-')가 붙은 옛 캐시만 지운다 (다른 앱 캐시는 건드리지 않는다) */
+    await Promise.all(keys.filter(k => k.indexOf('math-daily-') === 0 && k !== CACHE).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });
